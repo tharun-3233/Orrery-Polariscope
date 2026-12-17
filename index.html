@@ -31,11 +31,81 @@
 					<canvas id="game-canvas" width="1280" height="720" aria-label="Platform game. Move with A and D or arrow keys. Jump with W, up, or space." role="img">
 						This game requires a browser with HTML canvas support.
 					</canvas>
+					<section class="main-menu" id="main-menu" aria-label="Main menu" hidden>
+						<div class="menu-orrery" aria-hidden="true">
+							<div class="menu-orbit orbit-one"></div>
+							<div class="menu-orbit orbit-two"></div>
+							<div class="menu-orbit orbit-three"></div>
+							<div class="menu-gear gear-large"></div>
+							<div class="menu-gear gear-small"></div>
+							<div class="menu-sun"></div>
+							<span class="menu-star star-one">✦</span>
+							<span class="menu-star star-two">✧</span>
+							<span class="menu-star star-three">✦</span>
+						</div>
+						<div class="menu-topline"><span>POLARISCOPE INSTITUTE</span><span>FIELD EQUIPMENT · No. 01</span></div>
+						<div class="menu-main-view menu-view" data-menu-view="main">
+							<div class="menu-intro">
+								<p class="menu-eyebrow"><span class="eyebrow-rule"></span> CELESTIAL MECHANICS DIVISION</p>
+								<p class="menu-index">G1101 <span>—</span> OBSERVATORY STUDIES</p>
+								<h2 class="menu-title">Orrery<br /><em>Polariscope</em></h2>
+								<p class="menu-description">Chart the scattered stars.<br />Set the northern instrument true.</p>
+							</div>
+							<nav class="menu-navigation" aria-label="Main menu">
+								<button class="menu-button menu-play" type="button" data-menu-action="play"><span class="menu-button-index">01</span><span>Play Game</span><span class="menu-button-arrow" aria-hidden="true">↗</span></button>
+								<button class="menu-button" type="button" data-menu-action="howTo"><span class="menu-button-index">02</span><span>How to Play</span><span class="menu-button-arrow" aria-hidden="true">↗</span></button>
+								<button class="menu-button" type="button" data-menu-action="levels"><span class="menu-button-index">03</span><span>Level Selection</span><span class="menu-button-arrow" aria-hidden="true">↗</span></button>
+								<button class="menu-button" type="button" data-menu-action="settings"><span class="menu-button-index">04</span><span>Settings</span><span class="menu-button-arrow" aria-hidden="true">↗</span></button>
+								<button class="menu-button" type="button" data-menu-action="credits"><span class="menu-button-index">05</span><span>Credits</span><span class="menu-button-arrow" aria-hidden="true">↗</span></button>
+							</nav>
+							<div class="menu-bottomline"><span>LAT. 89° 21′ N · LONG. 14° 02′ E</span><span>EST. 1897</span></div>
+						</div>
+						<section class="menu-subview menu-view" data-menu-view="howTo" aria-labelledby="howto-title" hidden>
+							<button class="menu-back" type="button" data-menu-action="back"><span aria-hidden="true">←</span> Back to menu</button>
+							<p class="menu-eyebrow">FIELD MANUAL · MOVEMENT</p>
+							<h2 id="howto-title">How to <em>Play</em></h2>
+							<p class="subview-lede">Recover all three star readings in each study, then reach the north lens.</p>
+							<div class="control-list">
+								<div><span class="control-keys">A / D <i>or</i> ← / →</span><span>Move across the observatory</span></div>
+								<div><span class="control-keys">W <i>or</i> ↑ <i>or</i> SPACE</span><span>Jump between platforms</span></div>
+								<div><span class="control-keys">P</span><span>Pause or resume the expedition</span></div>
+							</div>
+						</section>
+						<section class="menu-subview menu-view" data-menu-view="levels" aria-labelledby="levels-title" hidden>
+							<button class="menu-back" type="button" data-menu-action="back"><span aria-hidden="true">←</span> Back to menu</button>
+							<p class="menu-eyebrow">TWO CELESTIAL STUDIES</p>
+							<h2 id="levels-title">Choose a <em>Study</em></h2>
+							<div class="level-options">
+								<button class="level-card" type="button" data-level-select="0"><span class="level-number">STUDY 01</span><strong>The Meridian Room</strong><span>Three readings · North lens</span><span class="level-launch">Begin study <b aria-hidden="true">↗</b></span></button>
+								<button class="level-card" type="button" data-level-select="1"><span class="level-number">STUDY 02</span><strong>The Polar Chamber</strong><span>Three readings · North lens</span><span class="level-launch">Begin study <b aria-hidden="true">↗</b></span></button>
+							</div>
+						</section>
+						<section class="menu-subview menu-view" data-menu-view="settings" aria-labelledby="settings-title" hidden>
+							<button class="menu-back" type="button" data-menu-action="back"><span aria-hidden="true">←</span> Back to menu</button>
+							<p class="menu-eyebrow">INSTRUMENT CONFIGURATION</p>
+							<h2 id="settings-title">Settings</h2>
+							<div class="setting-list">
+								<label class="setting-row"><span><strong>Reduce motion</strong><small>Pause orbit, gear and star animations</small></span><input id="reduce-motion" type="checkbox" /><span class="toggle-track" aria-hidden="true"></span></label>
+								<label class="setting-row"><span><strong>High contrast</strong><small>Increase interface text and border contrast</small></span><input id="high-contrast" type="checkbox" /><span class="toggle-track" aria-hidden="true"></span></label>
+							</div>
+						</section>
+						<section class="menu-subview menu-view" data-menu-view="credits" aria-labelledby="credits-title" hidden>
+							<button class="menu-back" type="button" data-menu-action="back"><span aria-hidden="true">←</span> Back to menu</button>
+							<p class="menu-eyebrow">POLARISCOPE INSTITUTE · EST. 1897</p>
+							<h2 id="credits-title">Field <em>Credits</em></h2>
+							<div class="credits-list">
+								<p><span>INSTRUMENT DESIGN</span><strong>G1101 Observatory Works</strong></p>
+								<p><span>CELESTIAL CARTOGRAPHY</span><strong>The Polariscope Institute</strong></p>
+								<p><span>BUILT WITH</span><strong>HTML5 Canvas · Vanilla JavaScript</strong></p>
+							</div>
+						</section>
+					</section>
 					<div class="state-panel" id="state-panel" aria-live="polite">
 						<p class="panel-kicker" id="panel-kicker">OBSERVATORY LOG · 01</p>
 						<h2 id="panel-title">The instrument is waiting.</h2>
 						<p class="panel-copy" id="panel-copy">Recover the scattered star readings, then find the north lens.</p>
 						<button class="primary-button" id="primary-action" type="button">Begin expedition <span aria-hidden="true">↗</span></button>
+						<button class="secondary-button" id="panel-secondary" type="button" hidden>Return to title</button>
 						<p class="panel-hint">A / D or ← / → to move <span>·</span> W / ↑ / Space to jump</p>
 					</div>
 					<div class="fatal-error" id="fatal-error" role="alert" hidden>

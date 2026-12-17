@@ -1,7 +1,7 @@
 "use strict";
 
 const WORLD = Object.freeze({ width: 1280, height: 720 });
-const STATES = Object.freeze({ title: "title", playing: "playing", paused: "paused", complete: "complete" });
+const STATES = Object.freeze({ menu: "menu", howTo: "howTo", levelSelect: "levelSelect", settings: "settings", credits: "credits", playing: "playing", paused: "paused", complete: "complete" });
 
 const LEVELS = Object.freeze([
 	{
@@ -34,7 +34,7 @@ const LEVELS = Object.freeze([
 ]);
 
 class GameStateManager {
-	constructor() { this.current = STATES.title; }
+	constructor() { this.current = STATES.menu; }
 	set(next) {
 		if (!Object.values(STATES).includes(next)) throw new Error(`Unknown game state: ${next}`);
 		this.current = next;
@@ -150,21 +150,23 @@ class CollisionSystem {
 
 class BackgroundSystem {
 	constructor() {
+		this.motionEnabled = true;
 		let seed = 1101;
 		const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 		this.stars = Array.from({ length: 130 }, () => ({ x: random() * WORLD.width, y: random() * 520, r: 0.5 + random() * 1.4, phase: random() * Math.PI * 2, warm: random() > 0.8 }));
 	}
 	draw(ctx, time) {
+		const motionTime = this.motionEnabled ? time : 0;
 		const sky = ctx.createLinearGradient(0, 0, 0, WORLD.height);
 		sky.addColorStop(0, "#172b32"); sky.addColorStop(0.58, "#1c3032"); sky.addColorStop(1, "#172321");
 		ctx.fillStyle = sky; ctx.fillRect(0, 0, WORLD.width, WORLD.height);
 		for (const star of this.stars) {
-			ctx.globalAlpha = 0.35 + (Math.sin(time * 1.5 + star.phase) + 1) * 0.3;
+			ctx.globalAlpha = 0.35 + (Math.sin(motionTime * 1.5 + star.phase) + 1) * 0.3;
 			ctx.fillStyle = star.warm ? "#f2d69a" : "#dce8df";
 			ctx.beginPath(); ctx.arc(star.x, star.y, star.r, 0, Math.PI * 2); ctx.fill();
 		}
 		ctx.globalAlpha = 1;
-		this.drawOrrery(ctx, time);
+		this.drawOrrery(ctx, motionTime);
 		ctx.fillStyle = "rgba(8, 17, 18, 0.58)";
 		ctx.beginPath();
 		ctx.moveTo(0, 575); ctx.lineTo(150, 535); ctx.lineTo(320, 578); ctx.lineTo(480, 540);
@@ -190,6 +192,7 @@ class Renderer {
 	constructor(context, background) { this.context = context; this.background = background; }
 	draw(time, player, level) {
 		const ctx = this.context;
+		const motionTime = this.background.motionEnabled ? time : 0;
 		ctx.clearRect(0, 0, WORLD.width, WORLD.height);
 		this.background.draw(ctx, time);
 		for (const platform of level.platforms) {
@@ -201,11 +204,11 @@ class Renderer {
 		}
 		for (const reading of level.readings) {
 			if (reading.collected) continue;
-			const bob = Math.sin(time * 2.4 + reading.x) * 5;
+			const bob = Math.sin(motionTime * 2.4 + reading.x) * 5;
 			ctx.save(); ctx.translate(reading.x, reading.y + bob); ctx.rotate(Math.PI / 4);
 			ctx.shadowColor = "#f0d091"; ctx.shadowBlur = 20; ctx.fillStyle = "#f0d091"; ctx.fillRect(-8, -8, 16, 16); ctx.restore();
 		}
-		this.drawExit(ctx, level.exit, level.collectedCount === level.readingTotal, time);
+		this.drawExit(ctx, level.exit, level.collectedCount === level.readingTotal, motionTime);
 		this.drawPlayer(ctx, player);
 		ctx.strokeStyle = "rgba(211, 168, 92, 0.16)"; ctx.lineWidth = 1;
 		for (let x = 20; x < WORLD.width; x += 80) { ctx.beginPath(); ctx.moveTo(x, 660); ctx.lineTo(x + 24, 660); ctx.stroke(); }
@@ -232,29 +235,82 @@ class UISystem {
 		elements.primary.addEventListener("click", () => this.game.startOrAdvance());
 		elements.pause.addEventListener("click", () => this.game.togglePause());
 		elements.restart.addEventListener("click", () => this.game.restartLevel());
+		elements.secondary.addEventListener("click", () => this.game.returnToTitle());
+		elements.menu.querySelectorAll("[data-menu-action]").forEach((button) => {
+			button.addEventListener("click", () => this.handleMenuAction(button.dataset.menuAction));
+		});
+		elements.menu.querySelectorAll("[data-level-select]").forEach((button) => {
+			button.addEventListener("click", () => this.game.startLevel(Number(button.dataset.levelSelect)));
+		});
+		elements.reduceMotion.addEventListener("change", () => this.applySettings());
+		elements.highContrast.addEventListener("change", () => this.applySettings());
+	}
+	handleMenuAction(action) {
+		const destinations = {
+			howTo: STATES.howTo,
+			levels: STATES.levelSelect,
+			settings: STATES.settings,
+			credits: STATES.credits,
+			back: STATES.menu,
+		};
+		if (action === "play") this.game.startLevel(this.game.level.index);
+		else if (destinations[action]) {
+			this.game.state.set(destinations[action]);
+			this.render();
+		}
+	}
+	applySettings() {
+		const reduceMotion = this.elements.reduceMotion.checked;
+		this.game.background.motionEnabled = !reduceMotion;
+		document.body.classList.toggle("reduced-motion", reduceMotion);
+		document.body.classList.toggle("high-contrast", this.elements.highContrast.checked);
 	}
 	render() {
 		const state = this.game.state.current;
 		const { level } = this.game;
+		const menuViews = [STATES.menu, STATES.howTo, STATES.levelSelect, STATES.settings, STATES.credits];
+		const menuVisible = menuViews.includes(state);
+		const activeMenuView = ({
+			[STATES.menu]: "main",
+			[STATES.howTo]: "howTo",
+			[STATES.levelSelect]: "levels",
+			[STATES.settings]: "settings",
+			[STATES.credits]: "credits",
+		})[state];
+		this.elements.menu.hidden = !menuVisible;
+		this.elements.menu.setAttribute("aria-hidden", String(!menuVisible));
+		this.elements.menu.dataset.screen = state;
+		this.elements.menu.querySelectorAll("[data-menu-view]").forEach((view) => {
+			view.hidden = view.dataset.menuView !== activeMenuView;
+			view.classList.remove("screen-enter");
+			if (!view.hidden) {
+				void view.offsetWidth;
+				view.classList.add("screen-enter");
+			}
+		});
 		const content = {
-			[STATES.title]: ["OBSERVATORY LOG · 01", "The instrument is waiting.", "Recover the scattered star readings, then find the north lens.", "Begin expedition"],
 			[STATES.paused]: ["FIELD NOTES · PAUSED", "A moment to take bearings.", "Your expedition is paused. The stars will hold their course.", "Resume expedition"],
 			[STATES.complete]: level.index === LEVELS.length - 1
 				? ["OBSERVATORY LOG · COMPLETE", "Both lenses are aligned.", "Two studies complete. The orrery turns true once more.", "Play again"]
 				: ["OBSERVATORY LOG · COMPLETE", "The meridian is aligned.", "First reading secured. Continue to the polar chamber.", "Enter study two"],
 		}[state];
-		this.elements.panel.hidden = !content;
+		this.elements.panel.hidden = state !== STATES.paused && state !== STATES.complete;
 		if (content) {
 			this.elements.kicker.textContent = content[0];
 			this.elements.title.textContent = content[1];
 			this.elements.copy.textContent = content[2];
 			this.elements.primary.firstChild.textContent = `${content[3]} `;
 		}
-		this.elements.pause.disabled = state === STATES.title || (state === STATES.complete && level.index === LEVELS.length - 1);
+		this.elements.secondary.hidden = state !== STATES.paused && state !== STATES.complete;
+		this.elements.pause.disabled = state !== STATES.playing && state !== STATES.paused;
 		this.elements.pause.setAttribute("aria-label", state === STATES.paused ? "Resume game" : "Pause game");
 		this.elements.pause.title = state === STATES.paused ? "Resume game (P)" : "Pause game (P)";
 		this.elements.status.textContent = ({
-			[STATES.title]: "Expedition ready",
+			[STATES.menu]: "Expedition ready",
+			[STATES.howTo]: "Field manual",
+			[STATES.levelSelect]: "Select an observatory study",
+			[STATES.settings]: "Instrument configuration",
+			[STATES.credits]: "Polariscope Institute",
 			[STATES.playing]: `${level.name.toLowerCase()} · find the north lens`,
 			[STATES.paused]: "Expedition paused",
 			[STATES.complete]: level.index === LEVELS.length - 1 ? "Two studies complete" : "Study complete · one remains",
@@ -284,12 +340,20 @@ class Game {
 			panel: document.querySelector("#state-panel"), kicker: document.querySelector("#panel-kicker"),
 			title: document.querySelector("#panel-title"), copy: document.querySelector("#panel-copy"),
 			primary: document.querySelector("#primary-action"), pause: document.querySelector("#pause-button"),
-			restart: document.querySelector("#restart-button"), status: document.querySelector("#status-line"),
+			restart: document.querySelector("#restart-button"), secondary: document.querySelector("#panel-secondary"),
+			menu: document.querySelector("#main-menu"), reduceMotion: document.querySelector("#reduce-motion"),
+			highContrast: document.querySelector("#high-contrast"), status: document.querySelector("#status-line"),
 			count: document.querySelector("#shard-count"), chapter: document.querySelector("#chapter-label"),
 			canvasLevel: document.querySelector("#canvas-level"),
 		});
 		this.bindShortcuts(); this.ui.render();
 		requestAnimationFrame((time) => this.frame(time));
+	}
+	startLevel(index) {
+		this.level.load(index);
+		this.playerSystem.reset();
+		this.state.set(STATES.playing);
+		this.ui.render();
 	}
 	startOrAdvance() {
 		if (this.state.current === STATES.complete) {
@@ -298,6 +362,10 @@ class Game {
 			this.playerSystem.reset();
 		}
 		this.state.set(STATES.playing); this.ui.render();
+	}
+	returnToTitle() {
+		this.state.set(STATES.menu);
+		this.ui.render();
 	}
 	togglePause() {
 		if (this.state.current === STATES.playing) this.state.set(STATES.paused);
