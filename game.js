@@ -1,7 +1,7 @@
 "use strict";
 
 const WORLD = Object.freeze({ width: 1280, height: 720 });
-const STATES = Object.freeze({ menu: "menu", howTo: "howTo", levelSelect: "levelSelect", settings: "settings", credits: "credits", playing: "playing", paused: "paused", complete: "complete" });
+const STATES = Object.freeze({ menu: "menu", howTo: "howTo", levelSelect: "levelSelect", settings: "settings", credits: "credits", tutorial: "tutorial", playing: "playing", paused: "paused", complete: "complete" });
 
 const LEVELS = Object.freeze([
 	{
@@ -229,6 +229,121 @@ class Renderer {
 	}
 }
 
+class TutorialSystem {
+	constructor(game, elements) {
+		this.game = game;
+		this.elements = elements;
+		this.index = 0;
+		this.angle = 0;
+		this.actorOffset = 18;
+		this.crumbleTimer = 0;
+		elements.previous.addEventListener("click", () => this.goTo(this.index - 1));
+		elements.next.addEventListener("click", () => this.next());
+		elements.skip.addEventListener("click", () => this.game.startPendingLevel());
+		elements.controls.addEventListener("click", (event) => {
+			const control = event.target.closest("[data-demo-action]");
+			if (control) this.perform(control.dataset.demoAction);
+		});
+	}
+	static get steps() {
+		return [
+			{ topic: "THE INSTRUMENT", title: "The celestial orrery", description: "This is the Polariscope: a brass model of the heavens, built around an epicycle arm and a northern lens.", hint: "Watch the planetary arm trace its orbit.", demo: "orrery", caption: "A working model of the moving heavens", prompt: "The mechanism is already in motion" },
+			{ topic: "YOUR OBJECTIVE", title: "Restore the readings", description: "Each study holds three lost star readings. Gather all three, then reach the glowing north lens to align the instrument.", hint: "The lens opens only after every reading is found.", demo: "objective", caption: "Three readings lead to the north lens", prompt: "Collect all three stars before the lens" },
+			{ topic: "MOVEMENT", title: "Find your footing", description: "Move across the observatory with A and Left Arrow, or D and Right Arrow. The demonstration character responds to the same keys.", hint: "Hold a direction to move; release to stop.", demo: "move", caption: "A / ← moves left · D / → moves right", prompt: "Try A, D, ← or →" },
+			{ topic: "MOVEMENT", title: "Jump between platforms", description: "Press Space to jump across gaps and reach raised platforms. Time each jump so you land on the next brass-edged surface.", hint: "Press Space, or use the jump control below.", demo: "jump", caption: "Space launches the surveyor upward", prompt: "Press Space to try a jump" },
+			{ topic: "THE POLARISCOPE", title: "An epicycle arm", description: "The small arm mounted on the orrery is the epicycle-arm polariscope. It carries the sighting instrument around the central planet.", hint: "The bright pointer is the sighting arm.", demo: "epicycle", caption: "The arm circles the central star", prompt: "The sighting arm traces a smaller orbit" },
+			{ topic: "ALIGNMENT", title: "Rotate into alignment", description: "Use Q and E to rotate the polariscope left or right. Bring its sightline onto Polaris; the mouse controls below demonstrate the same adjustment.", hint: "Q = rotate left · E = rotate right.", demo: "align", caption: "Align the sightline with the north star", prompt: "Press Q / E or click rotate" },
+			{ topic: "HIDDEN ROUTES", title: "Transparent bridges", description: "Some bridges are nearly invisible until the polariscope is aligned. Their faint outline marks a safe route between platforms.", hint: "Interact with supported controls using the mouse.", demo: "bridge", caption: "An aligned sight reveals the crossing", prompt: "Click Show bridge to reveal it" },
+			{ topic: "READ THE STONE", title: "Stress-line highlighting", description: "Cracks and bright stress lines show where a surface is under strain. Use them to read the structure and plan your route.", hint: "Highlighted lines mark stressed sections.", demo: "stress", caption: "Stress marks reveal a fragile span", prompt: "Click Stress lines to highlight the cracks" },
+			{ topic: "WATCH YOUR STEP", title: "Two-second floor tiles", description: "Crumbled tiles give way two seconds after you step on them. Keep moving and jump clear before the timer runs out.", hint: "The tile demonstration runs for two seconds.", demo: "crumble", caption: "Step, cross, and leave before the tile falls", prompt: "Click Step on tile to start the timer" },
+			{ topic: "MOVING HAZARDS", title: "Retrograde planetary arms", description: "Some planetary arms travel backward along their orbit. Observe their direction, then cross when the arm moves away from your path.", hint: "Q / E control the polariscope; watch the arm itself.", demo: "retrograde", caption: "The arm moves against the orbital course", prompt: "The arm reverses along its orbit" },
+			{ topic: "THE EXPEDITION", title: "Align the north lens", description: "Recover every reading, navigate the mechanisms, and touch the north lens. Complete both studies to finish the expedition.", hint: "ESC pauses the expedition. You are ready to enter the observatory.", demo: "win", caption: "Three readings recovered · the lens is aligned", prompt: "The north lens is open" },
+		];
+	}
+	start() { this.goTo(0); }
+	next() {
+		if (this.index === TutorialSystem.steps.length - 1) this.game.startPendingLevel();
+		else this.goTo(this.index + 1);
+	}
+	goTo(index) {
+		this.index = Math.max(0, Math.min(TutorialSystem.steps.length - 1, index));
+		if (this.crumbleTimer) window.clearTimeout(this.crumbleTimer);
+		this.crumbleTimer = 0;
+		this.angle = 0;
+		this.actorOffset = 18;
+		const step = TutorialSystem.steps[this.index];
+		const { screen, scene } = this.elements;
+		screen.hidden = false;
+		scene.dataset.demo = step.demo;
+		scene.classList.remove("bridge-active", "stress-active", "tile-crumbling", "tile-collapsed", "arm-reversed", "demo-jumping");
+		scene.style.setProperty("--polariscope-angle", "0deg");
+		this.elements.avatar.style.left = `${this.actorOffset}%`;
+		this.elements.kicker.textContent = step.topic;
+		this.elements.title.textContent = step.title;
+		this.elements.description.textContent = step.description;
+		this.elements.hint.textContent = step.hint;
+		this.elements.caption.textContent = step.caption;
+		this.elements.feedback.textContent = step.prompt;
+		this.elements.stepLabel.textContent = `STUDY 0${this.game.pendingLevelIndex + 1} · ${String(this.index + 1).padStart(2, "0")} / ${TutorialSystem.steps.length}`;
+		this.elements.progressCount.textContent = `${String(this.index + 1).padStart(2, "0")} / ${String(TutorialSystem.steps.length).padStart(2, "0")}`;
+		this.elements.progressFill.style.width = `${((this.index + 1) / TutorialSystem.steps.length) * 100}%`;
+		this.elements.previous.disabled = this.index === 0;
+		this.elements.next.innerHTML = this.index === TutorialSystem.steps.length - 1
+			? 'Start Game <span aria-hidden="true">↗</span>'
+			: 'Next <span aria-hidden="true">→</span>';
+	}
+	handleKeydown(event) {
+		if (event.repeat) return;
+		if (this.index === 2 && ["KeyA", "ArrowLeft", "KeyD", "ArrowRight"].includes(event.code)) {
+			const direction = ["KeyA", "ArrowLeft"].includes(event.code) ? -1 : 1;
+			this.actorOffset = Math.max(8, Math.min(82, this.actorOffset + direction * 8));
+			this.elements.avatar.style.left = `${this.actorOffset}%`;
+			this.elements.feedback.textContent = direction < 0 ? "Moving left across the span" : "Moving right across the span";
+		}
+		if (this.index === 3 && event.code === "Space") this.jump();
+		if ((this.index === 4 || this.index === 5) && ["KeyQ", "KeyE"].includes(event.code)) this.rotate(event.code === "KeyQ" ? -1 : 1);
+	}
+	jump() {
+		const avatar = this.elements.scene;
+		avatar.classList.remove("demo-jumping");
+		void avatar.offsetWidth;
+		avatar.classList.add("demo-jumping");
+		this.elements.feedback.textContent = "Jump! Clear the gap and land safely.";
+	}
+	rotate(direction) {
+		this.angle += direction * 15;
+		this.elements.scene.style.setProperty("--polariscope-angle", `${this.angle}deg`);
+		this.elements.feedback.textContent = `Sightline rotated ${this.angle}° · align with Polaris`;
+	}
+	perform(action) {
+		const scene = this.elements.scene;
+		if (action === "rotate-left") this.rotate(-1);
+		else if (action === "rotate-right") this.rotate(1);
+		else if (action === "bridge") {
+			scene.classList.toggle("bridge-active");
+			this.elements.feedback.textContent = scene.classList.contains("bridge-active") ? "Bridge revealed: safe passage ahead" : "Bridge hidden from view";
+		} else if (action === "stress") {
+			scene.classList.toggle("stress-active");
+			this.elements.feedback.textContent = scene.classList.contains("stress-active") ? "Stress lines highlight the fragile tile" : "Stress highlighting cleared";
+		} else if (action === "crumble") {
+			if (this.crumbleTimer) window.clearTimeout(this.crumbleTimer);
+			scene.classList.remove("tile-collapsed", "tile-crumbling");
+			void scene.offsetWidth;
+			scene.classList.add("tile-crumbling");
+			this.elements.feedback.textContent = "Tile crumbling… get off before 2 seconds.";
+			this.crumbleTimer = window.setTimeout(() => {
+				scene.classList.remove("tile-crumbling");
+				scene.classList.add("tile-collapsed");
+				this.elements.feedback.textContent = "Tile fell away after two seconds.";
+				this.crumbleTimer = 0;
+			}, 2000);
+		} else if (action === "retrograde") {
+			scene.classList.toggle("arm-reversed");
+			this.elements.feedback.textContent = scene.classList.contains("arm-reversed") ? "Arm direction reversed" : "Arm follows its usual orbit";
+		}
+	}
+}
+
 class UISystem {
 	constructor(game, elements) {
 		this.game = game; this.elements = elements;
@@ -254,6 +369,7 @@ class UISystem {
 			back: STATES.menu,
 		};
 		if (action === "play") this.game.startLevel(this.game.level.index);
+		else if (action === "howTo" || action === "replayTutorial") this.game.beginTutorial(this.game.level.index);
 		else if (destinations[action]) {
 			this.game.state.set(destinations[action]);
 			this.render();
@@ -279,6 +395,8 @@ class UISystem {
 		})[state];
 		this.elements.menu.hidden = !menuVisible;
 		this.elements.menu.setAttribute("aria-hidden", String(!menuVisible));
+		this.elements.tutorialScreen.hidden = state !== STATES.tutorial;
+		this.elements.tutorialScreen.setAttribute("aria-hidden", String(state !== STATES.tutorial));
 		this.elements.menu.dataset.screen = state;
 		this.elements.menu.querySelectorAll("[data-menu-view]").forEach((view) => {
 			view.hidden = view.dataset.menuView !== activeMenuView;
@@ -303,14 +421,16 @@ class UISystem {
 		}
 		this.elements.secondary.hidden = state !== STATES.paused && state !== STATES.complete;
 		this.elements.pause.disabled = state !== STATES.playing && state !== STATES.paused;
+		this.elements.restart.disabled = ![STATES.playing, STATES.paused, STATES.complete].includes(state);
 		this.elements.pause.setAttribute("aria-label", state === STATES.paused ? "Resume game" : "Pause game");
-		this.elements.pause.title = state === STATES.paused ? "Resume game (P)" : "Pause game (P)";
+		this.elements.pause.title = state === STATES.paused ? "Resume game (Esc / P)" : "Pause game (Esc / P)";
 		this.elements.status.textContent = ({
 			[STATES.menu]: "Expedition ready",
 			[STATES.howTo]: "Field manual",
 			[STATES.levelSelect]: "Select an observatory study",
 			[STATES.settings]: "Instrument configuration",
 			[STATES.credits]: "Polariscope Institute",
+			[STATES.tutorial]: "Field manual · interactive tutorial",
 			[STATES.playing]: `${level.name.toLowerCase()} · find the north lens`,
 			[STATES.paused]: "Expedition paused",
 			[STATES.complete]: level.index === LEVELS.length - 1 ? "Two studies complete" : "Study complete · one remains",
@@ -336,6 +456,25 @@ class Game {
 		this.renderer = new Renderer(context, this.background);
 		this.viewport = new CanvasViewport(canvas, context);
 		this.previousTime = 0; this.elapsed = 0;
+		this.pendingLevelIndex = this.level.index;
+		this.tutorial = new TutorialSystem(this, {
+			screen: document.querySelector("#tutorial-screen"),
+			stepLabel: document.querySelector("#tutorial-step-label"),
+			kicker: document.querySelector("#tutorial-kicker"),
+			title: document.querySelector("#tutorial-title"),
+			description: document.querySelector("#tutorial-description"),
+			hint: document.querySelector("#tutorial-hint"),
+			scene: document.querySelector("#tutorial-demonstration"),
+			avatar: document.querySelector("#demo-avatar"),
+			caption: document.querySelector("#demo-caption"),
+			feedback: document.querySelector("#demo-feedback"),
+			controls: document.querySelector("#demo-controls"),
+			previous: document.querySelector("#tutorial-previous"),
+			next: document.querySelector("#tutorial-next"),
+			skip: document.querySelector("#tutorial-skip"),
+			progressCount: document.querySelector("#tutorial-progress-count"),
+			progressFill: document.querySelector("#tutorial-progress-fill"),
+		});
 		this.ui = new UISystem(this, {
 			panel: document.querySelector("#state-panel"), kicker: document.querySelector("#panel-kicker"),
 			title: document.querySelector("#panel-title"), copy: document.querySelector("#panel-copy"),
@@ -343,6 +482,7 @@ class Game {
 			restart: document.querySelector("#restart-button"), secondary: document.querySelector("#panel-secondary"),
 			menu: document.querySelector("#main-menu"), reduceMotion: document.querySelector("#reduce-motion"),
 			highContrast: document.querySelector("#high-contrast"), status: document.querySelector("#status-line"),
+			tutorialScreen: document.querySelector("#tutorial-screen"),
 			count: document.querySelector("#shard-count"), chapter: document.querySelector("#chapter-label"),
 			canvasLevel: document.querySelector("#canvas-level"),
 		});
@@ -350,7 +490,18 @@ class Game {
 		requestAnimationFrame((time) => this.frame(time));
 	}
 	startLevel(index) {
-		this.level.load(index);
+		this.beginTutorial(index);
+	}
+	beginTutorial(index) {
+		if (!Number.isInteger(index) || index < 0 || index >= LEVELS.length) throw new RangeError(`Unknown level: ${index}`);
+		this.pendingLevelIndex = index;
+		this.state.set(STATES.tutorial);
+		this.tutorial.start();
+		this.ui.render();
+	}
+	startPendingLevel() {
+		if (this.state.current !== STATES.tutorial) return;
+		this.level.load(this.pendingLevelIndex);
 		this.playerSystem.reset();
 		this.state.set(STATES.playing);
 		this.ui.render();
@@ -377,8 +528,11 @@ class Game {
 	}
 	bindShortcuts() {
 		window.addEventListener("keydown", (event) => {
-			if (event.code === "KeyP" && !event.repeat) this.togglePause();
-			if ((event.code === "Enter" || event.code === "Space") && this.state.current !== STATES.playing && !event.repeat && !(event.target instanceof HTMLButtonElement)) this.startOrAdvance();
+			if (this.state.current === STATES.tutorial) {
+				this.tutorial.handleKeydown(event);
+				return;
+			}
+			if ((event.code === "Escape" || event.code === "KeyP") && !event.repeat) this.togglePause();
 		});
 	}
 	frame(timestamp) {

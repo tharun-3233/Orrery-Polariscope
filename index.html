@@ -18,7 +18,7 @@
 				</a>
 				<div class="header-actions">
 					<p class="chapter-label" id="chapter-label">POLARISCOPE · STUDY 01</p>
-					<button class="icon-button" id="pause-button" type="button" aria-label="Pause game" title="Pause game (P)" disabled><span aria-hidden="true">Ⅱ</span></button>
+					<button class="icon-button" id="pause-button" type="button" aria-label="Pause game" title="Pause game (Esc / P)" disabled><span aria-hidden="true">Ⅱ</span></button>
 					<button class="icon-button" id="restart-button" type="button" aria-label="Restart level" title="Restart level"><span aria-hidden="true">↻</span></button>
 				</div>
 			</header>
@@ -57,6 +57,7 @@
 								<button class="menu-button" type="button" data-menu-action="levels"><span class="menu-button-index">03</span><span>Level Selection</span><span class="menu-button-arrow" aria-hidden="true">↗</span></button>
 								<button class="menu-button" type="button" data-menu-action="settings"><span class="menu-button-index">04</span><span>Settings</span><span class="menu-button-arrow" aria-hidden="true">↗</span></button>
 								<button class="menu-button" type="button" data-menu-action="credits"><span class="menu-button-index">05</span><span>Credits</span><span class="menu-button-arrow" aria-hidden="true">↗</span></button>
+								<button class="menu-button" type="button" data-menu-action="replayTutorial"><span class="menu-button-index">06</span><span>Replay Tutorial</span><span class="menu-button-arrow" aria-hidden="true">↗</span></button>
 							</nav>
 							<div class="menu-bottomline"><span>LAT. 89° 21′ N · LONG. 14° 02′ E</span><span>EST. 1897</span></div>
 						</div>
@@ -99,6 +100,49 @@
 								<p><span>BUILT WITH</span><strong>HTML5 Canvas · Vanilla JavaScript</strong></p>
 							</div>
 						</section>
+					</section>
+					<section class="tutorial-screen" id="tutorial-screen" aria-label="Interactive game tutorial" aria-labelledby="tutorial-title" hidden>
+						<header class="tutorial-topline">
+							<div><span class="tutorial-manual-label">FIELD MANUAL</span><span class="tutorial-divider">/</span><span id="tutorial-step-label">STUDY 01 · 01 / 11</span></div>
+							<button class="tutorial-skip" id="tutorial-skip" type="button">Skip tutorial <span aria-hidden="true">↗</span></button>
+						</header>
+						<div class="tutorial-content">
+							<div class="tutorial-copy">
+								<p class="tutorial-kicker" id="tutorial-kicker">THE INSTRUMENT</p>
+								<h2 id="tutorial-title">The celestial orrery</h2>
+								<p class="tutorial-description" id="tutorial-description"></p>
+								<p class="tutorial-hint" id="tutorial-hint"></p>
+							</div>
+							<div class="tutorial-demonstration" id="tutorial-demonstration" data-demo="orrery" aria-label="Interactive mechanic demonstration">
+								<div class="demo-sky" aria-hidden="true">
+									<div class="demo-orbit demo-orbit-a"></div><div class="demo-orbit demo-orbit-b"></div>
+									<div class="demo-orbit demo-orbit-c"></div><div class="demo-sun"></div>
+									<div class="demo-moon"></div><div class="demo-polariscope"><span></span></div>
+									<div class="demo-star demo-star-a">✦</div><div class="demo-star demo-star-b">✧</div>
+								</div>
+								<div class="demo-platforms" aria-hidden="true">
+									<div class="demo-bridge"><i></i><i></i><i></i><i></i></div>
+									<div class="demo-stress-lines"></div><div class="demo-crumble-tile"></div>
+									<div class="demo-retrograde-arm"><span></span></div><div class="demo-north-lens"></div>
+									<div class="demo-avatar" id="demo-avatar"><span></span></div>
+								</div>
+								<div class="demo-caption" id="demo-caption">A brass model of the moving heavens</div>
+								<div class="demo-controls" id="demo-controls">
+									<button type="button" data-demo-action="rotate-left">Q <span>Rotate</span></button>
+									<button type="button" data-demo-action="rotate-right">E <span>Rotate</span></button>
+									<button type="button" data-demo-action="bridge">Show bridge</button>
+									<button type="button" data-demo-action="stress">Stress lines</button>
+									<button type="button" data-demo-action="crumble">Step on tile</button>
+									<button type="button" data-demo-action="retrograde">Reverse arm</button>
+								</div>
+								<p class="demo-feedback" id="demo-feedback" aria-live="polite">Use the controls to try it</p>
+							</div>
+						</div>
+						<footer class="tutorial-footer">
+							<button class="tutorial-nav-button tutorial-previous" id="tutorial-previous" type="button"><span aria-hidden="true">←</span> Previous</button>
+							<div class="tutorial-progress-wrap"><span id="tutorial-progress-count">01 / 11</span><div class="tutorial-progress-track"><span id="tutorial-progress-fill"></span></div></div>
+							<button class="tutorial-nav-button tutorial-next" id="tutorial-next" type="button">Next <span aria-hidden="true">→</span></button>
+						</footer>
 					</section>
 					<div class="state-panel" id="state-panel" aria-live="polite">
 						<p class="panel-kicker" id="panel-kicker">OBSERVATORY LOG · 01</p>
