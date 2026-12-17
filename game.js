@@ -153,38 +153,117 @@ class BackgroundSystem {
 		this.motionEnabled = true;
 		let seed = 1101;
 		const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-		this.stars = Array.from({ length: 130 }, () => ({ x: random() * WORLD.width, y: random() * 520, r: 0.5 + random() * 1.4, phase: random() * Math.PI * 2, warm: random() > 0.8 }));
+		this.stars = Array.from({ length: 150 }, () => ({ x: random() * WORLD.width, y: random() * 520, r: 0.45 + random() * 1.55, phase: random() * Math.PI * 2, warm: random() > 0.82 }));
+		this.dust = Array.from({ length: 38 }, () => ({ x: random() * WORLD.width, y: 120 + random() * 500, r: 1 + random() * 2.5, phase: random() * Math.PI * 2 }));
 	}
-	draw(ctx, time) {
+	draw(ctx, time, levelIndex = 0) {
 		const motionTime = this.motionEnabled ? time : 0;
+		if (levelIndex === 0) this.drawMeridian(ctx, motionTime);
+		else this.drawPolar(ctx, motionTime);
+		this.drawAtmosphere(ctx, motionTime, levelIndex);
+	}
+	drawMeridian(ctx, time) {
 		const sky = ctx.createLinearGradient(0, 0, 0, WORLD.height);
-		sky.addColorStop(0, "#172b32"); sky.addColorStop(0.58, "#1c3032"); sky.addColorStop(1, "#172321");
+		sky.addColorStop(0, "#11232c"); sky.addColorStop(0.55, "#1b3434"); sky.addColorStop(1, "#171e1a");
 		ctx.fillStyle = sky; ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+		this.drawStars(ctx, time, "warm");
+		this.drawPlanet(ctx, 150, 175, 82, "#8a9b85", "#d0a96b", time * 0.018);
+		this.drawDistantMoon(ctx, 210, 216, 16);
+		this.drawOrrery(ctx, 930, 278, time, 1, false);
+		this.drawMeridianStructures(ctx, time);
+		this.drawDistantSilhouette(ctx, time, "#101918", 0);
+	}
+	drawPolar(ctx, time) {
+		const sky = ctx.createLinearGradient(0, 0, 0, WORLD.height);
+		sky.addColorStop(0, "#0c1a25"); sky.addColorStop(0.5, "#17343b"); sky.addColorStop(1, "#182421");
+		ctx.fillStyle = sky; ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+		this.drawStars(ctx, time, "cold");
+		this.drawPlanet(ctx, 1050, 145, 118, "#788f91", "#b8d3c9", time * 0.012);
+		this.drawDistantMoon(ctx, 990, 108, 24);
+		this.drawOrrery(ctx, 610, 240, time, 0.72, true);
+		this.drawPolarStructures(ctx, time);
+		this.drawDistantSilhouette(ctx, time, "#0c1718", 1);
+	}
+	drawStars(ctx, time, tone) {
 		for (const star of this.stars) {
-			ctx.globalAlpha = 0.35 + (Math.sin(motionTime * 1.5 + star.phase) + 1) * 0.3;
-			ctx.fillStyle = star.warm ? "#f2d69a" : "#dce8df";
+			const pulse = 0.35 + (Math.sin(time * (tone === "warm" ? 1.3 : 1.8) + star.phase) + 1) * 0.28;
+			ctx.globalAlpha = pulse;
+			ctx.fillStyle = star.warm ? (tone === "cold" ? "#cde2d9" : "#f2d69a") : "#dce8df";
 			ctx.beginPath(); ctx.arc(star.x, star.y, star.r, 0, Math.PI * 2); ctx.fill();
+			if (star.r > 1.5 && star.phase % 1.7 < 0.3) {
+				ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 0.6;
+				ctx.beginPath(); ctx.moveTo(star.x - 4, star.y); ctx.lineTo(star.x + 4, star.y); ctx.moveTo(star.x, star.y - 4); ctx.lineTo(star.x, star.y + 4); ctx.stroke();
+			}
 		}
 		ctx.globalAlpha = 1;
-		this.drawOrrery(ctx, motionTime);
-		ctx.fillStyle = "rgba(8, 17, 18, 0.58)";
-		ctx.beginPath();
-		ctx.moveTo(0, 575); ctx.lineTo(150, 535); ctx.lineTo(320, 578); ctx.lineTo(480, 540);
-		ctx.lineTo(650, 581); ctx.lineTo(820, 542); ctx.lineTo(990, 579); ctx.lineTo(1130, 535);
-		ctx.lineTo(1280, 575); ctx.lineTo(1280, 650); ctx.lineTo(0, 650); ctx.closePath(); ctx.fill();
 	}
-	drawOrrery(ctx, time) {
-		ctx.save(); ctx.translate(930, 270); ctx.rotate(-0.15);
-		ctx.strokeStyle = "rgba(211, 168, 92, 0.4)"; ctx.lineWidth = 2;
-		for (const [rx, ry, angle] of [[255, 88, 0], [205, 143, 0.7], [145, 190, -0.5]]) {
-			ctx.save(); ctx.rotate(angle + Math.sin(time * 0.12) * 0.025);
-			ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
-		}
-		ctx.strokeStyle = "rgba(240, 208, 145, 0.7)"; ctx.lineWidth = 1;
-		ctx.beginPath(); ctx.arc(0, 0, 34, 0, Math.PI * 2); ctx.stroke();
-		ctx.fillStyle = "#d7b56e"; ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill();
-		ctx.fillStyle = "#80c4b5"; ctx.beginPath(); ctx.arc(Math.cos(time * 0.32) * 205, Math.sin(time * 0.32) * 143, 8, 0, Math.PI * 2); ctx.fill();
+	drawPlanet(ctx, x, y, radius, base, rim, rotation) {
+		ctx.save(); ctx.translate(x, y); ctx.rotate(rotation);
+		ctx.shadowColor = "rgba(211, 168, 92, 0.24)"; ctx.shadowBlur = 30;
+		const planet = ctx.createRadialGradient(-radius * 0.35, -radius * 0.38, radius * 0.1, 0, 0, radius);
+		planet.addColorStop(0, rim); planet.addColorStop(0.38, base); planet.addColorStop(1, "#263d3e");
+		ctx.fillStyle = planet; ctx.beginPath(); ctx.arc(0, 0, radius, 0, Math.PI * 2); ctx.fill();
+		ctx.shadowBlur = 0; ctx.clip(); ctx.globalAlpha = 0.26; ctx.strokeStyle = rim; ctx.lineWidth = 5;
+		for (let band = -radius; band < radius; band += 27) { ctx.beginPath(); ctx.ellipse(-8, band, radius * 1.15, 8, -0.12, 0, Math.PI * 2); ctx.stroke(); }
 		ctx.restore();
+		ctx.save(); ctx.translate(x, y); ctx.strokeStyle = "rgba(240, 208, 145, 0.48)"; ctx.lineWidth = 2;
+		ctx.beginPath(); ctx.ellipse(0, 0, radius * 1.55, radius * 0.34, -0.18, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+	}
+	drawDistantMoon(ctx, x, y, radius) {
+		ctx.fillStyle = "rgba(214, 220, 194, 0.68)"; ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
+		ctx.fillStyle = "rgba(43, 67, 68, 0.36)"; ctx.beginPath(); ctx.arc(x - radius * 0.32, y - radius * 0.12, radius * 0.21, 0, Math.PI * 2); ctx.fill();
+	}
+	drawOrrery(ctx, x, y, time, scale, polar) {
+		ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale); ctx.rotate(polar ? 0.08 : -0.15);
+		ctx.strokeStyle = polar ? "rgba(174, 211, 203, 0.38)" : "rgba(211, 168, 92, 0.48)"; ctx.lineWidth = 2;
+		for (const [rx, ry, angle, speed] of [[255,88,0,0.07],[205,143,0.7,0.11],[145,190,-0.5,-0.09]]) {
+			ctx.save(); ctx.rotate(angle + Math.sin(time * speed) * 0.05); ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+		}
+		ctx.strokeStyle = "rgba(240, 208, 145, 0.72)"; ctx.beginPath(); ctx.arc(0, 0, 34, 0, Math.PI * 2); ctx.stroke();
+		ctx.fillStyle = polar ? "#a6c7bd" : "#d7b56e"; ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill();
+		const px = Math.cos(time * 0.28) * 205, py = Math.sin(time * 0.28) * 143;
+		ctx.fillStyle = polar ? "#80b3b1" : "#80c4b5"; ctx.beginPath(); ctx.arc(px, py, 8, 0, Math.PI * 2); ctx.fill();
+		ctx.restore();
+	}
+	drawMeridianStructures(ctx, time) {
+		ctx.save(); ctx.translate(0, 0); ctx.strokeStyle = "rgba(196, 158, 89, 0.24)"; ctx.lineWidth = 5;
+		for (const [x, h] of [[85, 210],[1185, 260],[1050, 150]]) { ctx.beginPath(); ctx.moveTo(x, 650); ctx.lineTo(x, h); ctx.stroke(); ctx.beginPath(); ctx.arc(x, h, 18, 0, Math.PI * 2); ctx.stroke(); }
+		ctx.translate(85, 210); ctx.rotate(time * 0.06); this.drawGear(ctx, 34, 9, "rgba(211,168,92,0.55)"); ctx.restore();
+		ctx.save(); ctx.translate(1185, 260); ctx.rotate(-time * 0.08); this.drawGear(ctx, 44, 11, "rgba(211,168,92,0.42)"); ctx.restore();
+	}
+	drawPolarStructures(ctx, time) {
+		ctx.save(); ctx.strokeStyle = "rgba(145, 183, 181, 0.22)"; ctx.fillStyle = "rgba(103, 145, 145, 0.12)"; ctx.lineWidth = 3;
+		for (const [x, y, w, h] of [[45,260,180,390],[1120,190,120,460]]) {
+			ctx.beginPath(); ctx.moveTo(x,650); ctx.lineTo(x+w*0.2,y+h*0.45); ctx.lineTo(x+w*0.72,y); ctx.lineTo(x+w,650); ctx.closePath(); ctx.fill(); ctx.stroke();
+		}
+		ctx.translate(150, 250); ctx.rotate(time * 0.09); this.drawGear(ctx, 38, 10, "rgba(164,203,194,0.42)"); ctx.restore();
+	}
+	drawGear(ctx, radius, teeth, color) {
+		ctx.strokeStyle = color; ctx.lineWidth = 4;
+		ctx.beginPath(); ctx.arc(0, 0, radius, 0, Math.PI * 2); ctx.stroke();
+		ctx.beginPath(); ctx.arc(0, 0, radius * 0.48, 0, Math.PI * 2); ctx.stroke();
+		for (let i = 0; i < teeth; i++) { const angle = i / teeth * Math.PI * 2; ctx.beginPath(); ctx.moveTo(Math.cos(angle)*radius*0.48,Math.sin(angle)*radius*0.48); ctx.lineTo(Math.cos(angle)*radius*1.12,Math.sin(angle)*radius*1.12); ctx.stroke(); }
+	}
+	drawDistantSilhouette(ctx, time, color, levelIndex) {
+		ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(0, 610);
+		if (levelIndex === 0) {
+			ctx.lineTo(0,560); ctx.lineTo(95,520); ctx.lineTo(180,575); ctx.lineTo(260,530); ctx.lineTo(390,575); ctx.lineTo(520,535); ctx.lineTo(650,575); ctx.lineTo(790,525); ctx.lineTo(910,578); ctx.lineTo(1040,530); ctx.lineTo(1180,570); ctx.lineTo(1280,525); ctx.lineTo(1280,650); ctx.lineTo(0,650);
+		} else {
+			ctx.lineTo(0,590); ctx.lineTo(70,520); ctx.lineTo(150,575); ctx.lineTo(230,495); ctx.lineTo(340,580); ctx.lineTo(470,520); ctx.lineTo(610,575); ctx.lineTo(740,480); ctx.lineTo(860,575); ctx.lineTo(980,505); ctx.lineTo(1120,580); ctx.lineTo(1280,530); ctx.lineTo(1280,650); ctx.lineTo(0,650);
+		}
+		ctx.closePath(); ctx.fill();
+	}
+	drawAtmosphere(ctx, time, levelIndex) {
+		for (const particle of this.dust) {
+			const drift = this.motionEnabled ? Math.sin(time * 0.35 + particle.phase) * 14 : 0;
+			ctx.globalAlpha = 0.16 + (Math.sin(time * 0.8 + particle.phase) + 1) * 0.08;
+			ctx.fillStyle = levelIndex === 0 ? "#f0d091" : "#b9ddd4";
+			ctx.beginPath(); ctx.arc(particle.x + drift, particle.y + Math.cos(time * 0.25 + particle.phase) * 8, particle.r, 0, Math.PI * 2); ctx.fill();
+		}
+		ctx.globalAlpha = 1;
+		const glow = ctx.createRadialGradient(640, 360, 30, 640, 360, 560);
+		glow.addColorStop(0, levelIndex === 0 ? "rgba(240,208,145,0.09)" : "rgba(128,196,181,0.09)"); glow.addColorStop(1, "rgba(5,12,14,0.5)");
+		ctx.fillStyle = glow; ctx.fillRect(0, 0, WORLD.width, WORLD.height);
 	}
 }
 
@@ -194,13 +273,9 @@ class Renderer {
 		const ctx = this.context;
 		const motionTime = this.background.motionEnabled ? time : 0;
 		ctx.clearRect(0, 0, WORLD.width, WORLD.height);
-		this.background.draw(ctx, time);
+		this.background.draw(ctx, time, level.index);
 		for (const platform of level.platforms) {
-			ctx.fillStyle = platform.ground ? "#25332d" : "#435047";
-			ctx.fillRect(platform.x, platform.y, platform.width, platform.height);
-			ctx.fillStyle = "#d3a85c"; ctx.fillRect(platform.x, platform.y, platform.width, 3);
-			ctx.fillStyle = "rgba(232, 209, 157, 0.22)";
-			for (let x = platform.x + 14; x < platform.x + platform.width - 8; x += 32) ctx.fillRect(x, platform.y + 8, 2, 2);
+			this.drawPlatform(ctx, platform, level.index, motionTime);
 		}
 		for (const reading of level.readings) {
 			if (reading.collected) continue;
@@ -212,6 +287,50 @@ class Renderer {
 		this.drawPlayer(ctx, player);
 		ctx.strokeStyle = "rgba(211, 168, 92, 0.16)"; ctx.lineWidth = 1;
 		for (let x = 20; x < WORLD.width; x += 80) { ctx.beginPath(); ctx.moveTo(x, 660); ctx.lineTo(x + 24, 660); ctx.stroke(); }
+	}
+	drawPlatform(ctx, platform, levelIndex, time) {
+		ctx.save();
+		const polar = levelIndex === 1;
+		const stone = polar ? "#2b4140" : "#304238";
+		const stoneDark = polar ? "#182927" : "#1d2b27";
+		const brass = polar ? "#9fbab1" : "#d3a85c";
+		const blockHeight = platform.height;
+		ctx.fillStyle = stoneDark;
+		ctx.fillRect(platform.x, platform.y + 5, platform.width, blockHeight);
+		ctx.fillStyle = stone;
+		ctx.beginPath();
+		ctx.moveTo(platform.x, platform.y); ctx.lineTo(platform.x + platform.width, platform.y);
+		ctx.lineTo(platform.x + platform.width - 8, platform.y + blockHeight);
+		ctx.lineTo(platform.x + 8, platform.y + blockHeight); ctx.closePath(); ctx.fill();
+		ctx.fillStyle = brass;
+		ctx.fillRect(platform.x, platform.y, platform.width, 3);
+		ctx.fillStyle = "rgba(235, 221, 179, 0.28)";
+		ctx.fillRect(platform.x + 9, platform.y + 7, platform.width - 18, 1);
+		ctx.strokeStyle = polar ? "rgba(153, 188, 180, 0.38)" : "rgba(211,168,92,0.32)";
+		ctx.lineWidth = 1;
+		for (let x = platform.x + 24; x < platform.x + platform.width - 12; x += 38) {
+			ctx.beginPath(); ctx.moveTo(x, platform.y + 10); ctx.lineTo(x + 12, platform.y + blockHeight - 5); ctx.stroke();
+		}
+		if (platform.ground) {
+			ctx.strokeStyle = "rgba(232,209,157,0.12)";
+			for (let x = platform.x + 38; x < platform.x + platform.width; x += 96) {
+				ctx.beginPath(); ctx.moveTo(x, platform.y + 16); ctx.lineTo(x + 28, platform.y + 16); ctx.moveTo(x + 14, platform.y + 16); ctx.lineTo(x + 14, platform.y + 38); ctx.stroke();
+			}
+			ctx.fillStyle = polar ? "rgba(143,187,181,0.16)" : "rgba(211,168,92,0.12)";
+			for (let x = 18; x < WORLD.width; x += 72) ctx.fillRect(x, platform.y + 54 + Math.sin(x + time) * 4, 26, 2);
+		} else {
+			for (let x = platform.x + 18; x < platform.x + platform.width - 10; x += 46) {
+				ctx.save(); ctx.translate(x, platform.y + blockHeight + 12); ctx.rotate(time * (polar ? 0.12 : -0.12) + x * 0.02);
+				this.drawSmallGear(ctx, 8, brass); ctx.restore();
+			}
+		}
+		ctx.restore();
+	}
+	drawSmallGear(ctx, radius, color) {
+		ctx.strokeStyle = color; ctx.lineWidth = 1.5;
+		ctx.beginPath(); ctx.arc(0, 0, radius, 0, Math.PI * 2); ctx.stroke();
+		ctx.beginPath(); ctx.arc(0, 0, radius * 0.38, 0, Math.PI * 2); ctx.stroke();
+		for (let i = 0; i < 8; i++) { const angle = i * Math.PI / 4; ctx.beginPath(); ctx.moveTo(Math.cos(angle)*radius*0.38,Math.sin(angle)*radius*0.38); ctx.lineTo(Math.cos(angle)*radius*1.15,Math.sin(angle)*radius*1.15); ctx.stroke(); }
 	}
 	drawExit(ctx, exit, open, time) {
 		ctx.save(); ctx.translate(exit.x + exit.width / 2, exit.y + exit.height / 2);
