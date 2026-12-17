@@ -1,0 +1,83 @@
+:root {
+	color-scheme: dark;
+	--ink: #101619;
+	--paper: #f0eadb;
+	--muted: #9da69e;
+	--brass: #d3a85c;
+	--brass-light: #f0d091;
+	--teal: #80c4b5;
+	--line: rgba(215, 198, 157, 0.2);
+	font-family: "Aptos", "Segoe UI", sans-serif;
+	font-synthesis: none;
+	text-rendering: optimizeLegibility;
+}
+* { box-sizing: border-box; }
+body {
+	min-width: 320px;
+	min-height: 100vh;
+	margin: 0;
+	color: var(--paper);
+	background: radial-gradient(ellipse at 50% 34%, rgba(86, 108, 91, 0.15), transparent 58%), repeating-linear-gradient(0deg, transparent 0 47px, rgba(208, 190, 149, 0.025) 48px), var(--ink);
+}
+button, a { -webkit-tap-highlight-color: transparent; }
+button { font: inherit; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--brass-light); outline-offset: 4px; }
+.game-shell { width: min(100% - 64px, 1440px); min-height: 100vh; margin-inline: auto; display: flex; flex-direction: column; }
+.masthead, .header-actions, .wordmark, .page-footer, .game-footer, .objective { display: flex; align-items: center; }
+.masthead { min-height: 76px; justify-content: space-between; border-bottom: 1px solid var(--line); }
+.wordmark { gap: 12px; color: var(--paper); text-decoration: none; font-size: 11px; font-weight: 700; letter-spacing: 1.5px; }
+.wordmark-mark { width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid var(--brass); border-radius: 50%; color: var(--brass-light); font-family: Georgia, serif; font-size: 17px; font-weight: 400; }
+.wordmark-divider { padding-inline: 5px; color: var(--brass); }
+.header-actions { gap: 9px; }
+.chapter-label, .eyebrow, .panel-kicker, .canvas-caption, .objective, .page-footer { font-size: 9px; font-weight: 700; letter-spacing: 1.6px; }
+.chapter-label { margin: 0 15px 0 0; color: var(--muted); }
+.icon-button { width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: var(--paper); background: transparent; cursor: pointer; font-size: 17px; transition: color 160ms ease, border-color 160ms ease, background 160ms ease; }
+.icon-button:hover:not(:disabled) { color: var(--brass-light); border-color: var(--brass); background: rgba(211, 168, 92, 0.08); }
+.icon-button:disabled { opacity: 0.35; cursor: default; }
+.game-section { width: 100%; margin: auto; padding-block: 34px 26px; }
+.game-heading { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-bottom: 22px; }
+.eyebrow { margin: 0 0 8px; color: var(--teal); }
+h1, h2, p { margin-top: 0; }
+h1 { margin-bottom: 0; font-family: Georgia, "Times New Roman", serif; font-size: clamp(30px, 4vw, 48px); font-weight: 400; line-height: 1.05; }
+h1 em { color: var(--brass-light); font-weight: 400; }
+.heading-note { margin: 0 0 3px; color: var(--muted); font-family: Georgia, serif; font-size: 14px; line-height: 1.6; text-align: right; }
+.canvas-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid rgba(211, 168, 92, 0.48); background: #101b20; box-shadow: 0 24px 80px rgba(0, 0, 0, 0.3), 0 0 0 5px rgba(211, 168, 92, 0.035); }
+canvas { width: 100%; height: 100%; display: block; }
+.state-panel { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 28px; text-align: center; background: linear-gradient(90deg, rgba(10, 17, 20, 0.56), rgba(10, 17, 20, 0.28) 52%, rgba(10, 17, 20, 0.52)); }
+.state-panel[hidden], .fatal-error[hidden] { display: none; }
+.panel-kicker { margin-bottom: 14px; color: var(--brass-light); }
+.state-panel h2 { max-width: 600px; margin-bottom: 12px; font-family: Georgia, "Times New Roman", serif; font-size: clamp(25px, 4vw, 42px); font-weight: 400; }
+.panel-copy { max-width: 430px; margin-bottom: 23px; color: #d1d1c5; font-size: 14px; line-height: 1.65; }
+.primary-button { min-height: 44px; padding: 0 19px; border: 1px solid var(--brass-light); border-radius: 2px; color: #17201e; background: var(--brass-light); cursor: pointer; font-size: 12px; font-weight: 700; transition: background 150ms ease, transform 150ms ease; }
+.primary-button span { margin-left: 14px; }
+.primary-button:hover { transform: translateY(-1px); background: #f6dda7; }
+.panel-hint { margin: 20px 0 0; color: #c1c5b9; font-size: 11px; }
+.panel-hint span { padding-inline: 7px; color: var(--brass); }
+.fatal-error { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 28px; background: rgba(22, 18, 15, 0.94); text-align: center; }
+.fatal-error strong { color: var(--brass-light); font-family: Georgia, serif; font-size: 26px; font-weight: 400; }
+.fatal-error span { color: var(--paper); font-size: 13px; }
+.canvas-caption { position: absolute; right: 15px; bottom: 13px; left: 15px; display: flex; justify-content: space-between; color: rgba(240, 234, 219, 0.58); font-size: 8px; pointer-events: none; }
+.game-footer { min-height: 46px; justify-content: space-between; border-bottom: 1px solid var(--line); }
+.game-footer p { margin: 0; }
+#status-line { color: var(--muted); font-family: Georgia, serif; font-size: 13px; font-style: italic; }
+.objective { gap: 12px; color: var(--muted); font-size: 9px; }
+.objective span { color: var(--brass-light); font-size: 11px; }
+.page-footer { min-height: 54px; justify-content: space-between; color: #7e8981; font-size: 8px; }
+.page-footer i { padding-inline: 5px; color: var(--brass); font-style: normal; }
+@media (max-width: 620px) {
+	.game-shell { width: min(100% - 28px, 1440px); }
+	.masthead { min-height: 62px; }
+	.wordmark { gap: 8px; font-size: 9px; letter-spacing: 1px; }
+	.wordmark-mark { width: 27px; height: 27px; }
+	.chapter-label { display: none; }
+	.game-section { padding-block: 25px 18px; }
+	.game-heading { align-items: start; margin-bottom: 15px; }
+	.heading-note { max-width: 120px; font-size: 12px; }
+	.panel-copy { max-width: 350px; margin-bottom: 15px; font-size: 12px; }
+	.panel-kicker { margin-bottom: 8px; font-size: 8px; }
+	.panel-hint { margin-top: 13px; font-size: 9px; }
+	.canvas-caption { right: 9px; bottom: 8px; left: 9px; font-size: 6px; letter-spacing: 1px; }
+	.game-footer { min-height: 42px; }
+	.page-footer { min-height: 45px; font-size: 7px; letter-spacing: 1px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; } }

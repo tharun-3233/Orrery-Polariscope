@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="theme-color" content="#101619" />
+		<meta name="description" content="A two-chapter celestial platforming expedition." />
+		<title>G1101: Orrery Polariscope</title>
+		<link rel="stylesheet" href="style.css" />
+		<script src="game.js" defer></script>
+	</head>
+	<body>
+		<main class="game-shell">
+			<header class="masthead">
+				<a class="wordmark" href="index.html" aria-label="G1101: Orrery Polariscope">
+					<span class="wordmark-mark" aria-hidden="true">G</span>
+					<span>G1101 <span class="wordmark-divider">/</span> FIELD NOTES</span>
+				</a>
+				<div class="header-actions">
+					<p class="chapter-label" id="chapter-label">POLARISCOPE · STUDY 01</p>
+					<button class="icon-button" id="pause-button" type="button" aria-label="Pause game" title="Pause game (P)" disabled><span aria-hidden="true">Ⅱ</span></button>
+					<button class="icon-button" id="restart-button" type="button" aria-label="Restart level" title="Restart level"><span aria-hidden="true">↻</span></button>
+				</div>
+			</header>
+			<section class="game-section" aria-label="Orrery Polariscope game">
+				<div class="game-heading">
+					<div><p class="eyebrow">A CELESTIAL EXPEDITION</p><h1>Orrery <em>Polariscope</em></h1></div>
+					<p class="heading-note">Two observatory studies.<br />One instrument to set right.</p>
+				</div>
+				<div class="canvas-frame">
+					<canvas id="game-canvas" width="1280" height="720" aria-label="Platform game. Move with A and D or arrow keys. Jump with W, up, or space." role="img">
+						This game requires a browser with HTML canvas support.
+					</canvas>
+					<div class="state-panel" id="state-panel" aria-live="polite">
+						<p class="panel-kicker" id="panel-kicker">OBSERVATORY LOG · 01</p>
+						<h2 id="panel-title">The instrument is waiting.</h2>
+						<p class="panel-copy" id="panel-copy">Recover the scattered star readings, then find the north lens.</p>
+						<button class="primary-button" id="primary-action" type="button">Begin expedition <span aria-hidden="true">↗</span></button>
+						<p class="panel-hint">A / D or ← / → to move <span>·</span> W / ↑ / Space to jump</p>
+					</div>
+					<div class="fatal-error" id="fatal-error" role="alert" hidden>
+						<strong>The observatory could not start.</strong>
+						<span id="fatal-error-message">Reload the page to try again.</span>
+					</div>
+					<div class="canvas-caption" aria-hidden="true">
+						<span>LAT. 89° 21′ N</span><span>CELESTIAL MECHANICS DIVISION</span><span>G1101 — <span id="canvas-level">01</span></span>
+					</div>
+				</div>
+				<footer class="game-footer">
+					<p id="status-line" aria-live="polite">Expedition ready</p>
+					<p class="objective">STAR READINGS <span id="shard-count">0 / 3</span></p>
+				</footer>
+			</section>
+			<footer class="page-footer"><span>POLARISCOPE INSTITUTE</span><span>FIELD EQUIPMENT SERIES <i>·</i> EST. 1897</span></footer>
+		</main>
+	</body>
+</html>
