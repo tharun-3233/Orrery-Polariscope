@@ -18,7 +18,7 @@ const LEVELS = Object.freeze([
 		bridges: [{ x: 365, y: 528, width: 64, requiredAngle: 0, pattern: 0 }, { x: 870, y: 462, width: 58, requiredAngle: 45, pattern: 1 }],
 		stress: [{ x: 430, y: 475, width: 175 }, { x: 930, y: 500, width: 180 }],
 		crumbleTiles: [{ x: 610, y: 625, width: 42, pattern: 0 }, { x: 652, y: 625, width: 42, pattern: 1 }],
-		retrogradeArms: [{ x: 1010, y: 328, radius: 86, speed: -0.42, phase: 0.4, thickness: 12, enabledAfter: 760 }],
+		retrogradeArms: [{ x: 1010, y: 328, radius: 86, speed: -0.42, phase: 0.4, thickness: 12, enabledAfter: 5 }],
 		checkpoints: [{ x: 78, y: 602, label: "ENTRY" }, { x: 720, y: 357, label: "MERIDIAN" }],
 		exit: { x: 1135, y: 575, width: 48, height: 75 },
 	},
@@ -333,12 +333,13 @@ class CollisionSystem {
 
 class PolariscopeSystem {
 	constructor() { this.reset(); }
-	reset() {
+	reset(level = null) {
 		this.angle = 0;
 		this.feedback = "Q / E to rotate the instrument";
 		this.status = "STANDBY";
 		this.alignedCount = 0;
 		this.nearestIndex = 0;
+		if (level?.bridges) level.bridges.forEach((bridge) => { bridge.active = false; bridge.aligned = false; });
 	}
 	static normalize(angle) {
 		return ((angle + 180) % 360 + 360) % 360 - 180;
@@ -813,7 +814,7 @@ class UISystem {
 		elements.pause.addEventListener("click", () => this.game.togglePause());
 		elements.restart.addEventListener("click", () => this.game.restartLevel());
 		elements.secondary.addEventListener("click", () => this.game.returnToTitle());
-		elements.panelHowto.addEventListener("click", () => this.game.beginTutorial(this.game.level.index));
+		elements.panelHowto.addEventListener("click", () => this.game.beginTutorial(this.game.level.index, true));
 		elements.panelSettings.addEventListener("click", () => { this.game.state.set(STATES.settings); this.render(); });
 		elements.menu.querySelectorAll("[data-menu-action]").forEach((button) => {
 			button.addEventListener("click", () => this.handleMenuAction(button.dataset.menuAction));
@@ -1012,18 +1013,21 @@ class Game {
 		if (index > this.storage.data.unlocked) { this.ui.render(); return; }
 		this.beginTutorial(index);
 	}
-	beginTutorial(index) {
+	beginTutorial(index, resumeAfter = false) {
 		if (!Number.isInteger(index) || index < 0 || index >= LEVELS.length) throw new RangeError(`Unknown level: ${index}`);
 		this.pendingLevelIndex = index;
+		this.tutorialResumeAfter = resumeAfter;
 		this.state.set(STATES.tutorial);
 		this.tutorial.start();
 		this.ui.render();
 	}
 	startPendingLevel() {
 		if (this.state.current !== STATES.tutorial) return;
+		if (this.tutorialResumeAfter) { this.tutorialResumeAfter = false; this.state.set(STATES.playing); this.ui.render(); return; }
 		this.level.load(this.pendingLevelIndex);
 		this.playerSystem.reset();
-		this.polariscope.reset();
+		this.polariscope.reset(this.level);
+		this.gameClock = 0;
 		this.tileSystem.reset(this.level); this.armSystem.reset(this.level); this.checkpoints.start(this.level);
 		this.audio.startMusic(this.level.index);
 		this.state.set(STATES.playing);
@@ -1047,7 +1051,7 @@ class Game {
 		this.ui.render();
 	}
 	restartLevel() {
-		this.level.load(this.level.index); this.playerSystem.reset(); this.polariscope.reset(); this.tileSystem.reset(this.level); this.armSystem.reset(this.level); this.checkpoints.start(this.level); this.audio.startMusic(this.level.index); this.state.set(STATES.playing); this.ui.render();
+		this.level.load(this.level.index); this.playerSystem.reset(); this.polariscope.reset(this.level); this.gameClock = 0; this.tileSystem.reset(this.level); this.armSystem.reset(this.level); this.checkpoints.start(this.level); this.audio.startMusic(this.level.index); this.state.set(STATES.playing); this.ui.render();
 	}
 	loadSavedSettings() {
 		this.ui.loadSettings();
@@ -1079,7 +1083,11 @@ class Game {
 		this.collisions.carryMovingPlatform(player, this.level.platforms);
 		this.playerSystem.update(this.input, dt);
 		if (player.justJumped) this.audio.sfx("jump");
+		const previousAngle = this.polariscope.angle;
+		const previousAligned = this.polariscope.alignedCount;
 		this.polariscope.update(this.input, dt, this.level.bridges, player);
+		if (previousAngle !== this.polariscope.angle && Math.floor(this.gameClock / 140) !== Math.floor((this.gameClock - dt * 1000) / 140)) this.audio.sfx("rotate");
+		if (this.polariscope.alignedCount > previousAligned) this.audio.sfx("bridge");
 		this.armSystem.update(this.level, dt, player, this.gameClock);
 		const previous = this.physics.integrate(player, dt);
 		const colliders = this.level.platforms.concat(this.level.bridges.filter((bridge) => bridge.active)).concat(this.level.crumbleTiles.filter((tile) => tile.active));
@@ -1097,7 +1105,7 @@ class Game {
 		this.ui.render();
 	}
 	respawn() {
-		this.level.resetDynamicObjects(); this.tileSystem.reset(this.level); this.armSystem.reset(this.level); this.polariscope.reset(); this.checkpoints.respawn(this.level, this.playerSystem.player); this.playerSystem.updateAnimation(); this.ui.render();
+		this.level.resetDynamicObjects(); this.tileSystem.reset(this.level); this.armSystem.reset(this.level); this.polariscope.reset(this.level); this.checkpoints.respawn(this.level, this.playerSystem.player); this.playerSystem.updateAnimation(); this.ui.render();
 	}
 	fail(reason) { if (this.state.current !== STATES.playing) return; this.failureReason = reason; this.audio.sfx("failure"); this.state.set(STATES.failed); this.ui.render(); }
 	completeLevel() {
