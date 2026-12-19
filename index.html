@@ -150,8 +150,18 @@
 						<p class="panel-copy" id="panel-copy">Recover the scattered star readings, then find the north lens.</p>
 						<button class="primary-button" id="primary-action" type="button">Begin expedition <span aria-hidden="true">↗</span></button>
 						<button class="secondary-button" id="panel-secondary" type="button" hidden>Return to title</button>
+						<button class="secondary-button" id="panel-howto" type="button" hidden>How to play</button>
+						<button class="secondary-button" id="panel-settings" type="button" hidden>Settings</button>
 						<p class="panel-hint">A / D or ← / → to move <span>·</span> W / ↑ / Space to jump</p>
 					</div>
+					<section class="game-hud" id="game-hud" aria-label="Gameplay status" hidden>
+						<div class="hud-chip"><span>LEVEL</span><strong id="hud-level">01</strong></div>
+						<div class="hud-chip hud-objective"><span>OBJECTIVE</span><strong id="hud-objective">Recover 3 readings</strong></div>
+						<div class="hud-chip"><span>PLAYER</span><strong id="hud-player">READY</strong></div>
+						<div class="hud-chip"><span>CHECKPOINT</span><strong id="hud-checkpoint">ENTRY</strong></div>
+						<div class="hud-chip"><span>PROGRESS</span><strong id="hud-progress">0 / 3</strong></div>
+						<div class="hud-warning" id="hud-warning" aria-live="polite"></div>
+					</section>
 					<div class="fatal-error" id="fatal-error" role="alert" hidden>
 						<strong>The observatory could not start.</strong>
 						<span id="fatal-error-message">Reload the page to try again.</span>

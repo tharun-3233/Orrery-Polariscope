@@ -127,6 +127,105 @@ class LevelSystem {
 	get readingTotal() { return this.readings.length; }
 }
 
+class StorageSystem {
+	constructor() {
+		this.key = "g1101-orrery-progress-v2";
+		this.available = false;
+		this.data = { unlocked: 0, completed: [], settings: {} };
+		try {
+			const probe = "__g1101_probe";
+			window.localStorage.setItem(probe, "1"); window.localStorage.removeItem(probe);
+			this.available = true;
+			const saved = JSON.parse(window.localStorage.getItem(this.key) || "null");
+			if (saved && typeof saved === "object") this.data = { ...this.data, ...saved };
+		} catch (error) { this.available = false; }
+		this.data.unlocked = Math.max(0, Math.min(LEVELS.length - 1, Number(this.data.unlocked) || 0));
+		this.data.completed = Array.isArray(this.data.completed) ? this.data.completed.filter(Number.isInteger) : [];
+	}
+	save() {
+		if (!this.available) return;
+		try { window.localStorage.setItem(this.key, JSON.stringify(this.data)); } catch (error) { this.available = false; }
+	}
+	complete(index) {
+		if (!this.data.completed.includes(index)) this.data.completed.push(index);
+		this.data.unlocked = Math.max(this.data.unlocked, Math.min(LEVELS.length - 1, index + 1));
+		this.save();
+	}
+	setSetting(key, value) { this.data.settings[key] = value; this.save(); }
+	getSetting(key, fallback) { return this.data.settings[key] ?? fallback; }
+}
+
+class AudioSystem {
+	constructor(storage) {
+		this.storage = storage; this.context = null; this.master = Number(storage.getSetting("masterVolume", 0.55));
+		this.musicVolume = Number(storage.getSetting("musicVolume", 0.18)); this.musicOn = storage.getSetting("musicOn", true); this.sfxOn = storage.getSetting("sfxOn", true); this.musicOscillator = null; this.musicGain = null;
+		this.unlock = this.unlock.bind(this); window.addEventListener("pointerdown", this.unlock); window.addEventListener("keydown", this.unlock, { once: true });
+	}
+	unlock() { if (!this.context) { const Context = window.AudioContext || window.webkitAudioContext; if (!Context) return; try { this.context = new Context(); } catch (error) { return; } } if (this.context.state === "suspended") this.context.resume().catch(() => {}); }
+	setSettings(settings) { Object.assign(this, settings); this.storage.setSetting("masterVolume", this.master); this.storage.setSetting("musicVolume", this.musicVolume); this.storage.setSetting("musicOn", this.musicOn); this.storage.setSetting("sfxOn", this.sfxOn); if (this.musicOn) this.startMusic(settings.levelIndex ?? 0); else this.stopMusic(); }
+	startMusic(levelIndex = 0) {
+		if (!this.musicOn) return; this.unlock(); if (!this.context || this.musicOscillator) return;
+		try { const osc = this.context.createOscillator(); const gain = this.context.createGain(); osc.type = "sine"; osc.frequency.value = levelIndex ? 73.42 : 55; gain.gain.value = this.musicVolume * this.master; osc.connect(gain).connect(this.context.destination); osc.start(); this.musicOscillator = osc; this.musicGain = gain; } catch (error) { this.musicOscillator = null; }
+	}
+	stopMusic() { if (!this.musicOscillator) return; try { this.musicOscillator.stop(); this.musicOscillator.disconnect(); this.musicGain?.disconnect(); } catch (error) {} this.musicOscillator = null; this.musicGain = null; }
+	sfx(name) {
+		if (!this.sfxOn) return; this.unlock(); if (!this.context) return;
+		const pitches = { jump: 420, land: 120, rotate: 180, bridge: 660, crack: 95, collapse: 55, arm: 70, checkpoint: 520, complete: 760, failure: 90 };
+		try { const now = this.context.currentTime; const osc = this.context.createOscillator(); const gain = this.context.createGain(); osc.type = name === "rotate" ? "triangle" : "sine"; osc.frequency.setValueAtTime(pitches[name] || 220, now); osc.frequency.exponentialRampToValueAtTime(Math.max(35, (pitches[name] || 220) * 0.65), now + 0.16); gain.gain.setValueAtTime(0.0001, now); gain.gain.exponentialRampToValueAtTime(Math.max(0.001, this.master * 0.18), now + 0.012); gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18); osc.connect(gain).connect(this.context.destination); osc.start(now); osc.stop(now + 0.2); } catch (error) {}
+	}
+}
+
+class TileSystem {
+	constructor(audio) { this.audio = audio; this.warning = ""; }
+	reset(level) { level.crumbleTiles.forEach((tile) => Object.assign(tile, { active: true, state: "ready", startedAt: null, progress: 0, particles: [], lastParticleAt: 0 })); this.warning = ""; }
+	update(level, player, clock) {
+		let warning = "";
+		for (const tile of level.crumbleTiles) {
+			if (tile.state === "ready" && player.standingPlatform === tile.id) { tile.state = "crumbling"; tile.startedAt = clock; tile.lastParticleAt = clock; this.audio.sfx("crack"); }
+			if (tile.state === "crumbling") {
+				tile.progress = Math.min(1, (clock - tile.startedAt) / 2000);
+				if (clock - tile.lastParticleAt > 110) { tile.particles.push({ x: tile.x + tile.width * (0.2 + Math.random() * 0.6), y: tile.y + 4, life: 1, vx: (Math.random() - 0.5) * 35, vy: -20 - Math.random() * 25 }); tile.lastParticleAt = clock; }
+				if (player.standingPlatform === tile.id) warning = `FLOOR TILE COLLAPSES IN ${Math.max(0, (2 - tile.progress * 2)).toFixed(1)}s`;
+				if (clock - tile.startedAt >= 2000) { tile.state = "collapsed"; tile.active = false; tile.progress = 1; this.audio.sfx("collapse"); if (player.standingPlatform === tile.id) { player.grounded = false; player.standingPlatform = null; player.vy = Math.max(player.vy, 80); } }
+			}
+			for (const particle of tile.particles) { particle.life -= 0.035; particle.x += particle.vx * 0.016; particle.y += particle.vy * 0.016; particle.vy += 1.5; }
+			tile.particles = tile.particles.filter((particle) => particle.life > 0);
+		}
+		this.warning = warning;
+	}
+}
+
+class ArmSystem {
+	constructor(audio) { this.audio = audio; this.cooldown = 0; this.warning = false; }
+	reset(level) { level.retrogradeArms.forEach((arm) => { arm.angle = arm.phase || 0; arm.active = false; arm.warning = false; }); this.cooldown = 0; this.warning = false; }
+	update(level, dt, player, clock) {
+		this.warning = false; this.cooldown = Math.max(0, this.cooldown - dt);
+		for (const arm of level.retrogradeArms) {
+			arm.active = clock / 1000 >= (arm.enabledAfter || 0);
+			if (arm.active) arm.angle += arm.speed * dt;
+			arm.warning = this.distanceToArm(player, arm) < 52;
+			this.warning ||= arm.warning;
+		}
+	}
+	distanceToArm(player, arm) {
+		const px = player.x + player.width / 2; const py = player.y + player.height / 2;
+		const ex = arm.x + Math.cos(arm.angle) * arm.radius; const ey = arm.y + Math.sin(arm.angle) * arm.radius;
+		const dx = ex - arm.x; const dy = ey - arm.y; const t = Math.max(0, Math.min(1, ((px - arm.x) * dx + (py - arm.y) * dy) / (dx * dx + dy * dy)));
+		return Math.hypot(px - (arm.x + dx * t), py - (arm.y + dy * t));
+	}
+	hits(player, level) { return this.cooldown <= 0 && level.retrogradeArms.some((arm) => arm.active && this.distanceToArm(player, arm) < arm.thickness + 18); }
+	registerHit() { this.cooldown = 0.9; this.audio.sfx("arm"); }
+}
+
+class CheckpointSystem {
+	constructor(storage) { this.storage = storage; this.index = 0; }
+	start(level) { this.index = 0; level.checkpoints.forEach((checkpoint, id) => checkpoint.active = id === 0); }
+	update(level, player, collision, audio) {
+		for (let i = this.index + 1; i < level.checkpoints.length; i += 1) { const checkpoint = level.checkpoints[i]; if (collision.touches(player, { x: checkpoint.x - 18, y: checkpoint.y - 56, width: 36, height: 56 })) { this.index = i; checkpoint.active = true; audio.sfx("checkpoint"); } }
+	}
+	respawn(level, player) { const checkpoint = level.checkpoints[this.index] || level.checkpoints[0]; player.x = checkpoint.x; player.y = checkpoint.y - player.height; player.vx = 0; player.vy = 0; player.grounded = false; player.standingPlatform = null; }
+}
+
 class PlayerSystem {
 	constructor(level) { this.level = level; this.reset(); }
 	reset() {
@@ -807,6 +906,11 @@ class Game {
 		this.physics = new PhysicsSystem();
 		this.collisions = new CollisionSystem();
 		this.polariscope = new PolariscopeSystem();
+		this.storage = new StorageSystem();
+		this.audio = new AudioSystem(this.storage);
+		this.tileSystem = new TileSystem(this.audio);
+		this.armSystem = new ArmSystem(this.audio);
+		this.checkpoints = new CheckpointSystem(this.storage);
 		this.background = new BackgroundSystem();
 		this.renderer = new Renderer(context, this.background);
 		this.viewport = new CanvasViewport(canvas, context);
@@ -842,7 +946,9 @@ class Game {
 			canvasLevel: document.querySelector("#canvas-level"),
 			polariscopeHud: document.querySelector("#polariscope-hud"), polariscopeAngle: document.querySelector("#polariscope-angle"),
 			polariscopeStatus: document.querySelector("#polariscope-status"), polariscopeFeedback: document.querySelector("#polariscope-feedback"),
+			gameHud: document.querySelector("#game-hud"), hudLevel: document.querySelector("#hud-level"), hudObjective: document.querySelector("#hud-objective"), hudPlayer: document.querySelector("#hud-player"), hudCheckpoint: document.querySelector("#hud-checkpoint"), hudProgress: document.querySelector("#hud-progress"), hudWarning: document.querySelector("#hud-warning"),
 		});
+		this.loadSavedSettings();
 		this.bindShortcuts(); this.ui.render();
 		requestAnimationFrame((time) => this.frame(time));
 	}
@@ -861,6 +967,8 @@ class Game {
 		this.level.load(this.pendingLevelIndex);
 		this.playerSystem.reset();
 		this.polariscope.reset();
+		this.tileSystem.reset(this.level); this.armSystem.reset(this.level); this.checkpoints.start(this.level);
+		this.audio.startMusic(this.level.index);
 		this.state.set(STATES.playing);
 		this.ui.render();
 	}
@@ -870,6 +978,7 @@ class Game {
 			else this.level.load(this.level.index + 1);
 			this.playerSystem.reset();
 			this.polariscope.reset();
+			this.tileSystem.reset(this.level); this.armSystem.reset(this.level); this.checkpoints.start(this.level); this.audio.startMusic(this.level.index);
 		}
 		this.state.set(STATES.playing); this.ui.render();
 	}
@@ -883,7 +992,11 @@ class Game {
 		this.ui.render();
 	}
 	restartLevel() {
-		this.level.load(this.level.index); this.playerSystem.reset(); this.polariscope.reset(); this.state.set(STATES.playing); this.ui.render();
+		this.level.load(this.level.index); this.playerSystem.reset(); this.polariscope.reset(); this.tileSystem.reset(this.level); this.armSystem.reset(this.level); this.checkpoints.start(this.level); this.audio.startMusic(this.level.index); this.state.set(STATES.playing); this.ui.render();
+	}
+	loadSavedSettings() {
+		this.ui.applySettings();
+		this.elements = this.ui.elements;
 	}
 	bindShortcuts() {
 		window.addEventListener("keydown", (event) => {
