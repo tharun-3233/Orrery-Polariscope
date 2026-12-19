@@ -103,8 +103,9 @@ class LevelSystem {
 		this.readings = source.readings.map((reading) => ({ ...reading, collected: false }));
 		this.bridges = source.bridges.map((bridge, id) => ({ ...bridge, id: `bridge-${id}`, active: false, aligned: false, height: 12, previousX: bridge.x, previousY: bridge.y }));
 		this.stress = source.stress.map((span) => ({ ...span }));
-		this.crumbleTiles = source.crumbleTiles.map((tile) => ({ ...tile }));
-		this.retrogradeArms = source.retrogradeArms.map((arm) => ({ ...arm }));
+		this.crumbleTiles = source.crumbleTiles.map((tile, id) => ({ ...tile, id: `tile-${id}`, height: 23, active: true, state: "ready", startedAt: null, progress: 0, particles: [], lastParticleAt: 0 }));
+		this.retrogradeArms = source.retrogradeArms.map((arm, id) => ({ ...arm, id: `arm-${id}`, angle: arm.phase || 0, active: false, warning: false }));
+		this.checkpoints = source.checkpoints.map((checkpoint, id) => ({ ...checkpoint, id, active: id === 0 }));
 		this.exit = { ...source.exit };
 	}
 	update(dt) {
@@ -117,6 +118,10 @@ class LevelSystem {
 			platform.x = platform.baseX + (platform.moving.axis === "horizontal" ? move : 0);
 			platform.y = platform.baseY + (platform.moving.axis === "vertical" ? move : 0);
 		}
+	}
+	resetDynamicObjects() {
+		for (const tile of this.crumbleTiles) Object.assign(tile, { active: true, state: "ready", startedAt: null, progress: 0, particles: [], lastParticleAt: 0 });
+		for (const arm of this.retrogradeArms) Object.assign(arm, { angle: arm.phase || 0, active: false, warning: false });
 	}
 	get collectedCount() { return this.readings.filter((reading) => reading.collected).length; }
 	get readingTotal() { return this.readings.length; }
