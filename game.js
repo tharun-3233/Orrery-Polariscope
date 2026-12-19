@@ -11,7 +11,7 @@ const LEVELS = Object.freeze([
 			{ x: 0, y: 650, width: 1280, height: 70, ground: true },
 			{ x: 190, y: 555, width: 175, height: 18 },
 			{ x: 430, y: 475, width: 175, height: 18 },
-			{ x: 685, y: 405, width: 185, height: 18 },
+			{ x: 685, y: 405, width: 185, height: 18, moving: { axis: "vertical", distance: 34, speed: 0.75, phase: 0.5 } },
 			{ x: 930, y: 500, width: 180, height: 18 },
 		],
 		readings: [{ x: 270, y: 516 }, { x: 500, y: 436 }, { x: 755, y: 366 }],
@@ -28,7 +28,7 @@ const LEVELS = Object.freeze([
 			{ x: 0, y: 650, width: 1280, height: 70, ground: true },
 			{ x: 155, y: 535, width: 160, height: 18 },
 			{ x: 365, y: 440, width: 155, height: 18 },
-			{ x: 565, y: 525, width: 160, height: 18 },
+			{ x: 565, y: 525, width: 160, height: 18, moving: { axis: "horizontal", distance: 58, speed: 0.62, phase: 1.3 } },
 			{ x: 775, y: 420, width: 160, height: 18 },
 			{ x: 990, y: 510, width: 155, height: 18 },
 		],
@@ -92,13 +92,29 @@ class LevelSystem {
 		this.index = index;
 		const source = LEVELS[index];
 		this.name = source.name;
-		this.platforms = source.platforms.map((platform) => ({ ...platform }));
+		this.motionTime = 0;
+		this.platforms = source.platforms.map((platform, id) => ({
+			...platform, id, baseX: platform.x, baseY: platform.y,
+			previousX: platform.x, previousY: platform.y,
+			moving: platform.moving ? { ...platform.moving } : null,
+		}));
 		this.readings = source.readings.map((reading) => ({ ...reading, collected: false }));
 		this.bridges = source.bridges.map((bridge) => ({ ...bridge }));
 		this.stress = source.stress.map((span) => ({ ...span }));
 		this.crumbleTiles = source.crumbleTiles.map((tile) => ({ ...tile }));
 		this.retrogradeArms = source.retrogradeArms.map((arm) => ({ ...arm }));
 		this.exit = { ...source.exit };
+	}
+	update(dt) {
+		this.motionTime += dt;
+		for (const platform of this.platforms) {
+			platform.previousX = platform.x;
+			platform.previousY = platform.y;
+			if (!platform.moving) continue;
+			const move = Math.sin(this.motionTime * platform.moving.speed + platform.moving.phase) * platform.moving.distance;
+			platform.x = platform.baseX + (platform.moving.axis === "horizontal" ? move : 0);
+			platform.y = platform.baseY + (platform.moving.axis === "vertical" ? move : 0);
+		}
 	}
 	get collectedCount() { return this.readings.filter((reading) => reading.collected).length; }
 	get readingTotal() { return this.readings.length; }
@@ -108,46 +124,91 @@ class PlayerSystem {
 	constructor(level) { this.level = level; this.reset(); }
 	reset() {
 		const start = LEVELS[this.level.index].start;
-		this.player = { x: start.x, y: start.y, width: 34, height: 48, vx: 0, vy: 0, grounded: false, facing: 1 };
+		this.player = { x: start.x, y: start.y, width: 34, height: 48, vx: 0, vy: 0, grounded: false, standingPlatform: null, facing: 1, state: "idle", animTime: 0, justLanded: false };
 	}
-	update(input) {
+	update(input, dt) {
 		const left = input.down("ArrowLeft", "KeyA");
 		const right = input.down("ArrowRight", "KeyD");
-		this.player.vx = (Number(right) - Number(left)) * 320;
+		const target = (Number(right) - Number(left)) * 320;
+		const acceleration = target ? 2200 : 2600;
+		const difference = target - this.player.vx;
+		this.player.vx += Math.sign(difference) * Math.min(Math.abs(difference), acceleration * dt);
+		if (Math.abs(this.player.vx) < 2 && !target) this.player.vx = 0;
 		if (this.player.vx) this.player.facing = Math.sign(this.player.vx);
 		if (this.player.grounded && input.tapped("ArrowUp", "KeyW", "Space")) {
 			this.player.vy = -610;
 			this.player.grounded = false;
+			this.player.standingPlatform = null;
 		}
+		this.player.animTime += dt;
+	}
+	updateAnimation() {
+		const player = this.player;
+		if (player.justLanded) player.state = "landing";
+		else if (!player.grounded) player.state = player.vy < 0 ? "jumping" : "falling";
+		else if (Math.abs(player.vx) > 220) player.state = "running";
+		else if (Math.abs(player.vx) > 20) player.state = "walking";
+		else player.state = "idle";
 	}
 }
 
 class PhysicsSystem {
 	constructor() { this.gravity = 1600; }
 	integrate(player, dt) {
-		const previousY = player.y;
-		player.x = Math.max(0, Math.min(WORLD.width - player.width, player.x + player.vx * dt));
+		const previous = { x: player.x, y: player.y };
+		player.x += player.vx * dt;
 		player.vy += this.gravity * dt;
 		player.y += player.vy * dt;
-		return previousY;
+		return previous;
 	}
 }
 
 class CollisionSystem {
-	resolvePlatforms(player, previousY, platforms) {
+	carryMovingPlatform(player, platforms) {
+		if (!player.grounded || player.standingPlatform === null) return;
+		const platform = platforms.find((candidate) => candidate.id === player.standingPlatform);
+		if (!platform) return;
+		player.x += platform.x - platform.previousX;
+		player.y += platform.y - platform.previousY;
+	}
+	resolvePlatforms(player, previous, platforms) {
+		const wasGrounded = player.grounded;
 		player.grounded = false;
-		if (player.vy < 0) return;
-		const previousBottom = previousY + player.height;
+		player.standingPlatform = null;
+		player.justLanded = false;
+		player.x = Math.max(0, Math.min(WORLD.width - player.width, player.x));
+		const previousRight = previous.x + player.width;
+		const currentRight = player.x + player.width;
 		for (const platform of platforms) {
-			const overlapsX = player.x + player.width > platform.x && player.x < platform.x + platform.width;
-			const crossedTop = previousBottom <= platform.y && player.y + player.height >= platform.y;
-			if (overlapsX && crossedTop) {
-				player.y = platform.y - player.height;
-				player.vy = 0;
-				player.grounded = true;
-				return;
+			const overlapsY = player.y + player.height > platform.y + 1 && player.y < platform.y + platform.height - 1;
+			if (!overlapsY) continue;
+			if (previousRight <= platform.x && currentRight > platform.x) player.x = platform.x - player.width;
+			else if (previous.x >= platform.x + platform.width && player.x < platform.x + platform.width) player.x = platform.x + platform.width;
+		}
+		const previousBottom = previous.y + player.height;
+		const currentBottom = player.y + player.height;
+		let landing = null;
+		if (player.vy >= 0) {
+			for (const platform of platforms) {
+				const overlapsX = player.x + player.width > platform.x && player.x < platform.x + platform.width;
+				const crossedTop = previousBottom <= platform.y + 1 && currentBottom >= platform.y;
+				if (overlapsX && crossedTop && (!landing || platform.y < landing.y)) landing = platform;
+			}
+		} else {
+			for (const platform of platforms) {
+				const overlapsX = player.x + player.width > platform.x && player.x < platform.x + platform.width;
+				const crossedBottom = previous.y >= platform.y + platform.height && player.y <= platform.y + platform.height;
+				if (overlapsX && crossedBottom) { player.y = platform.y + platform.height; player.vy = 0; break; }
 			}
 		}
+		if (landing) {
+			player.y = landing.y - player.height;
+			player.vy = 0;
+			player.grounded = true;
+			player.standingPlatform = landing.id;
+			player.justLanded = !wasGrounded;
+		}
+		if (player.grounded && player.y + player.height > WORLD.height + 2) player.grounded = false;
 	}
 	touches(player, rectangle) {
 		return player.x < rectangle.x + rectangle.width && player.x + player.width > rectangle.x &&
@@ -300,7 +361,7 @@ class Renderer {
 			ctx.shadowColor = "#f0d091"; ctx.shadowBlur = 20; ctx.fillStyle = "#f0d091"; ctx.fillRect(-8, -8, 16, 16); ctx.restore();
 		}
 		this.drawExit(ctx, level.exit, level.collectedCount === level.readingTotal, motionTime);
-		this.drawPlayer(ctx, player);
+		this.drawPlayer(ctx, player, motionTime);
 		ctx.strokeStyle = "rgba(211, 168, 92, 0.16)"; ctx.lineWidth = 1;
 		for (let x = 20; x < WORLD.width; x += 80) { ctx.beginPath(); ctx.moveTo(x, 660); ctx.lineTo(x + 24, 660); ctx.stroke(); }
 	}
@@ -398,12 +459,28 @@ class Renderer {
 		ctx.strokeStyle = open ? "rgba(128, 196, 181, 0.45)" : "rgba(211, 168, 92, 0.25)"; ctx.lineWidth = 1;
 		ctx.beginPath(); ctx.ellipse(0, 0, 31, 42, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
 	}
-	drawPlayer(ctx, player) {
-		ctx.save(); ctx.translate(player.x + player.width / 2, player.y + player.height / 2); ctx.scale(player.facing, 1);
-		ctx.shadowColor = "rgba(128, 196, 181, 0.38)"; ctx.shadowBlur = 16; ctx.fillStyle = "#80c4b5";
-		ctx.beginPath(); ctx.roundRect(-13, -17, 26, 34, 8); ctx.fill(); ctx.shadowBlur = 0;
-		ctx.fillStyle = "#f0d091"; ctx.fillRect(-9, 14, 7, 11); ctx.fillRect(3, 14, 7, 11);
-		ctx.fillStyle = "#172b32"; ctx.fillRect(5, -8, 4, 4); ctx.restore();
+	drawPlayer(ctx, player, time) {
+		const walking = player.state === "walking" || player.state === "running";
+		const stride = walking ? Math.sin(time * (player.state === "running" ? 15 : 9)) * (player.state === "running" ? 8 : 5) : 0;
+		const bob = player.state === "idle" ? Math.sin(time * 2.2) * 1.2 : 0;
+		const landingSquash = player.state === "landing" ? 1.08 : 1;
+		ctx.save();
+		ctx.translate(player.x + player.width / 2, player.y + player.height / 2 + bob);
+		ctx.scale(player.facing, 1);
+		ctx.scale(1 / landingSquash, landingSquash);
+		const brass = "#e7bd70";
+		const teal = "#83c9ba";
+		const dark = "#162a30";
+		ctx.shadowColor = "rgba(128, 196, 181, 0.5)"; ctx.shadowBlur = 17;
+		ctx.fillStyle = teal; ctx.beginPath(); ctx.roundRect(-12, -13, 24, 28, 7); ctx.fill(); ctx.shadowBlur = 0;
+		ctx.fillStyle = "rgba(12, 26, 30, 0.72)"; ctx.fillRect(-9, -8, 18, 9);
+		ctx.strokeStyle = brass; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, -10, 10, Math.PI, Math.PI * 2); ctx.stroke();
+		ctx.fillStyle = dark; ctx.fillRect(4, -5, 4, 3);
+		ctx.fillStyle = brass; ctx.fillRect(-17, -7, 5, 16); ctx.fillRect(12, -4, 5, 11);
+		ctx.fillStyle = "#b98743"; ctx.fillRect(-9 + stride * 0.35, 14, 6, 12); ctx.fillRect(3 - stride * 0.35, 14, 6, 12);
+		ctx.fillStyle = brass; ctx.fillRect(-10 + stride * 0.35, 25, 8, 3); ctx.fillRect(2 - stride * 0.35, 25, 8, 3);
+		ctx.strokeStyle = teal; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(-15, 7, 5, 0, Math.PI * 2); ctx.stroke();
+		ctx.restore();
 	}
 }
 
@@ -725,9 +802,12 @@ class Game {
 	}
 	update(dt) {
 		const player = this.playerSystem.player;
-		this.playerSystem.update(this.input);
-		const previousY = this.physics.integrate(player, dt);
-		this.collisions.resolvePlatforms(player, previousY, this.level.platforms);
+		this.level.update(dt);
+		this.collisions.carryMovingPlatform(player, this.level.platforms);
+		this.playerSystem.update(this.input, dt);
+		const previous = this.physics.integrate(player, dt);
+		this.collisions.resolvePlatforms(player, previous, this.level.platforms);
+		this.playerSystem.updateAnimation();
 		for (const reading of this.level.readings) {
 			if (!reading.collected && this.collisions.touchesCircle(player, reading.x, reading.y, 13)) reading.collected = true;
 		}
