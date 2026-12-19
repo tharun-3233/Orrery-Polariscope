@@ -230,9 +230,10 @@ class PlayerSystem {
 	constructor(level) { this.level = level; this.reset(); }
 	reset() {
 		const start = LEVELS[this.level.index].start;
-		this.player = { x: start.x, y: start.y, width: 34, height: 48, vx: 0, vy: 0, grounded: false, standingPlatform: null, facing: 1, state: "idle", animTime: 0, justLanded: false };
+		this.player = { x: start.x, y: start.y, width: 34, height: 48, vx: 0, vy: 0, grounded: false, standingPlatform: null, facing: 1, state: "idle", animTime: 0, justLanded: false, justJumped: false };
 	}
 	update(input, dt) {
+		this.player.justJumped = false;
 		const left = input.down("ArrowLeft", "KeyA");
 		const right = input.down("ArrowRight", "KeyD");
 		const target = (Number(right) - Number(left)) * 320;
@@ -245,6 +246,7 @@ class PlayerSystem {
 			this.player.vy = -610;
 			this.player.grounded = false;
 			this.player.standingPlatform = null;
+			this.player.justJumped = true;
 		}
 		this.player.animTime += dt;
 	}
@@ -821,6 +823,10 @@ class UISystem {
 		});
 		elements.reduceMotion.addEventListener("change", () => this.applySettings());
 		elements.highContrast.addEventListener("change", () => this.applySettings());
+		elements.musicOn.addEventListener("change", () => this.applyAudioSettings());
+		elements.sfxOn.addEventListener("change", () => this.applyAudioSettings());
+		elements.masterVolume.addEventListener("input", () => this.applyAudioSettings());
+		elements.musicVolume.addEventListener("input", () => this.applyAudioSettings());
 	}
 	handleMenuAction(action) {
 		const destinations = {
@@ -848,7 +854,15 @@ class UISystem {
 	loadSettings() {
 		this.elements.reduceMotion.checked = this.game.storage.getSetting("reduceMotion", false);
 		this.elements.highContrast.checked = this.game.storage.getSetting("highContrast", false);
+		this.elements.musicOn.checked = this.game.storage.getSetting("musicOn", true);
+		this.elements.sfxOn.checked = this.game.storage.getSetting("sfxOn", true);
+		this.elements.masterVolume.value = this.game.storage.getSetting("masterVolume", 0.55);
+		this.elements.musicVolume.value = this.game.storage.getSetting("musicVolume", 0.18);
 		this.applySettings();
+		this.applyAudioSettings();
+	}
+	applyAudioSettings() {
+		this.game.audio.setSettings({ musicOn: this.elements.musicOn.checked, sfxOn: this.elements.sfxOn.checked, master: Number(this.elements.masterVolume.value), musicVolume: Number(this.elements.musicVolume.value), levelIndex: this.game.level.index });
 	}
 	render() {
 		const state = this.game.state.current;
@@ -955,7 +969,7 @@ class Game {
 		this.background = new BackgroundSystem();
 		this.renderer = new Renderer(context, this.background);
 		this.viewport = new CanvasViewport(canvas, context);
-		this.previousTime = 0; this.elapsed = 0;
+		this.previousTime = 0; this.elapsed = 0; this.gameClock = 0; this.failureReason = "";
 		this.pendingLevelIndex = this.level.index;
 		this.tutorial = new TutorialSystem(this, {
 			screen: document.querySelector("#tutorial-screen"),
@@ -982,6 +996,7 @@ class Game {
 			restart: document.querySelector("#restart-button"), secondary: document.querySelector("#panel-secondary"), panelHowto: document.querySelector("#panel-howto"), panelSettings: document.querySelector("#panel-settings"),
 			menu: document.querySelector("#main-menu"), reduceMotion: document.querySelector("#reduce-motion"),
 			highContrast: document.querySelector("#high-contrast"), status: document.querySelector("#status-line"),
+			musicOn: document.querySelector("#music-on"), sfxOn: document.querySelector("#sfx-on"), masterVolume: document.querySelector("#master-volume"), musicVolume: document.querySelector("#music-volume"),
 			tutorialScreen: document.querySelector("#tutorial-screen"),
 			count: document.querySelector("#shard-count"), chapter: document.querySelector("#chapter-label"),
 			canvasLevel: document.querySelector("#canvas-level"),
@@ -1015,12 +1030,10 @@ class Game {
 		this.ui.render();
 	}
 	startOrAdvance() {
+		if (this.state.current === STATES.failed) { this.restartLevel(); return; }
 		if (this.state.current === STATES.complete) {
-			if (this.level.index === LEVELS.length - 1) this.level.load(0);
-			else this.level.load(this.level.index + 1);
-			this.playerSystem.reset();
-			this.polariscope.reset();
-			this.tileSystem.reset(this.level); this.armSystem.reset(this.level); this.checkpoints.start(this.level); this.audio.startMusic(this.level.index);
+			const next = this.level.index === LEVELS.length - 1 ? 0 : this.level.index + 1;
+			this.beginTutorial(next); return;
 		}
 		this.state.set(STATES.playing); this.ui.render();
 	}
@@ -1061,20 +1074,34 @@ class Game {
 	}
 	update(dt) {
 		const player = this.playerSystem.player;
+		this.gameClock += dt * 1000;
 		this.level.update(dt);
 		this.collisions.carryMovingPlatform(player, this.level.platforms);
 		this.playerSystem.update(this.input, dt);
+		if (player.justJumped) this.audio.sfx("jump");
 		this.polariscope.update(this.input, dt, this.level.bridges, player);
+		this.armSystem.update(this.level, dt, player, this.gameClock);
 		const previous = this.physics.integrate(player, dt);
-		const colliders = this.level.platforms.concat(this.level.bridges.filter((bridge) => bridge.active));
-		this.collisions.resolvePlatforms(player, previous, colliders);
+		const colliders = this.level.platforms.concat(this.level.bridges.filter((bridge) => bridge.active)).concat(this.level.crumbleTiles.filter((tile) => tile.active));
+		this.collisions.resolvePlatforms(player, previous, colliders, this.level.crumbleTiles);
 		this.playerSystem.updateAnimation();
+		if (player.justLanded) this.audio.sfx("land");
+		this.tileSystem.update(this.level, player, this.gameClock);
+		this.checkpoints.update(this.level, player, this.collisions, this.audio);
+		if (this.armSystem.hits(player, this.level)) { this.armSystem.registerHit(); this.fail("A retrograde planetary arm struck the surveyor."); return; }
 		for (const reading of this.level.readings) {
 			if (!reading.collected && this.collisions.touchesCircle(player, reading.x, reading.y, 13)) reading.collected = true;
 		}
-		if (player.y > WORLD.height + 100) this.playerSystem.reset();
-		if (this.level.collectedCount === this.level.readingTotal && this.collisions.touches(player, this.level.exit)) this.state.set(STATES.complete);
+		if (player.y > WORLD.height + 100) { this.audio.sfx("failure"); this.respawn(); }
+		if (this.level.collectedCount === this.level.readingTotal && this.collisions.touches(player, this.level.exit)) this.completeLevel();
 		this.ui.render();
+	}
+	respawn() {
+		this.level.resetDynamicObjects(); this.tileSystem.reset(this.level); this.armSystem.reset(this.level); this.polariscope.reset(); this.checkpoints.respawn(this.level, this.playerSystem.player); this.playerSystem.updateAnimation(); this.ui.render();
+	}
+	fail(reason) { if (this.state.current !== STATES.playing) return; this.failureReason = reason; this.audio.sfx("failure"); this.state.set(STATES.failed); this.ui.render(); }
+	completeLevel() {
+		if (this.state.current !== STATES.playing) return; this.storage.complete(this.level.index); this.audio.sfx("complete"); this.state.set(STATES.complete); this.ui.render();
 	}
 }
 
@@ -1091,5 +1118,5 @@ function showFatalError(error) {
 window.addEventListener("error", (event) => showFatalError(event.error || new Error(event.message)), { once: true });
 window.addEventListener("unhandledrejection", (event) => showFatalError(event.reason), { once: true });
 window.addEventListener("DOMContentLoaded", () => {
-	try { new Game(); } catch (error) { showFatalError(error); }
+	try { window.__G1101 = new Game(); } catch (error) { showFatalError(error); }
 }, { once: true });
