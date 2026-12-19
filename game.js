@@ -15,7 +15,7 @@ const LEVELS = Object.freeze([
 			{ x: 930, y: 500, width: 180, height: 18 },
 		],
 		readings: [{ x: 270, y: 516 }, { x: 500, y: 436 }, { x: 755, y: 366 }],
-		bridges: [{ x: 365, y: 528, width: 64 }, { x: 870, y: 462, width: 58 }],
+		bridges: [{ x: 365, y: 528, width: 64, requiredAngle: 0, pattern: 0 }, { x: 870, y: 462, width: 58, requiredAngle: 45, pattern: 1 }],
 		stress: [{ x: 430, y: 475, width: 175 }, { x: 930, y: 500, width: 180 }],
 		crumbleTiles: [{ x: 610, y: 625, width: 42 }, { x: 652, y: 625, width: 42 }],
 		retrogradeArms: [{ x: 1010, y: 328, radius: 86, speed: -0.42 }],
@@ -33,7 +33,7 @@ const LEVELS = Object.freeze([
 			{ x: 990, y: 510, width: 155, height: 18 },
 		],
 		readings: [{ x: 220, y: 496 }, { x: 440, y: 401 }, { x: 850, y: 381 }],
-		bridges: [{ x: 315, y: 518, width: 50 }, { x: 725, y: 472, width: 50 }, { x: 935, y: 462, width: 55 }],
+		bridges: [{ x: 315, y: 518, width: 50, requiredAngle: -30, pattern: 2 }, { x: 725, y: 472, width: 50, requiredAngle: 60, pattern: 1 }, { x: 935, y: 462, width: 55, requiredAngle: 120, pattern: 0 }],
 		stress: [{ x: 155, y: 535, width: 160 }, { x: 775, y: 420, width: 160 }],
 		crumbleTiles: [{ x: 520, y: 625, width: 44 }, { x: 564, y: 625, width: 44 }, { x: 930, y: 625, width: 44 }],
 		retrogradeArms: [{ x: 270, y: 290, radius: 72, speed: 0.52 }, { x: 1080, y: 270, radius: 92, speed: -0.36 }],
@@ -99,7 +99,7 @@ class LevelSystem {
 			moving: platform.moving ? { ...platform.moving } : null,
 		}));
 		this.readings = source.readings.map((reading) => ({ ...reading, collected: false }));
-		this.bridges = source.bridges.map((bridge) => ({ ...bridge }));
+		this.bridges = source.bridges.map((bridge, id) => ({ ...bridge, id: `bridge-${id}`, active: false, aligned: false, height: 12, previousX: bridge.x, previousY: bridge.y }));
 		this.stress = source.stress.map((span) => ({ ...span }));
 		this.crumbleTiles = source.crumbleTiles.map((tile) => ({ ...tile }));
 		this.retrogradeArms = source.retrogradeArms.map((arm) => ({ ...arm }));
@@ -218,6 +218,56 @@ class CollisionSystem {
 		const closestX = Math.max(player.x, Math.min(x, player.x + player.width));
 		const closestY = Math.max(player.y, Math.min(y, player.y + player.height));
 		return (x - closestX) ** 2 + (y - closestY) ** 2 <= radius ** 2;
+	}
+}
+
+class PolariscopeSystem {
+	constructor() { this.reset(); }
+	reset() {
+		this.angle = 0;
+		this.feedback = "Q / E to rotate the instrument";
+		this.status = "STANDBY";
+		this.alignedCount = 0;
+		this.nearestIndex = 0;
+	}
+	static normalize(angle) {
+		return ((angle + 180) % 360 + 360) % 360 - 180;
+	}
+	static distance(a, b) {
+		return Math.abs(PolariscopeSystem.normalize(a - b));
+	}
+	update(input, dt, bridges, player) {
+		const direction = Number(input.down("KeyE")) - Number(input.down("KeyQ"));
+		if (direction) this.angle = PolariscopeSystem.normalize(this.angle + direction * 150 * dt);
+		if (bridges.length) {
+			const playerCenter = player.x + player.width / 2;
+			this.nearestIndex = bridges.reduce((best, bridge, index) => {
+				const bestDistance = Math.abs(bridges[best].x + bridges[best].width / 2 - playerCenter);
+				const distance = Math.abs(bridge.x + bridge.width / 2 - playerCenter);
+				return distance < bestDistance ? index : best;
+			}, 0);
+		}
+		this.alignedCount = 0;
+		bridges.forEach((bridge) => {
+			bridge.aligned = PolariscopeSystem.distance(this.angle, bridge.requiredAngle) <= 6;
+			bridge.active = bridge.aligned;
+			if (bridge.aligned) this.alignedCount += 1;
+		});
+		const nearest = bridges[this.nearestIndex];
+		if (nearest && nearest.aligned) {
+			this.status = `ALIGNED · ${this.alignedCount}/${bridges.length} ACTIVE`;
+			this.feedback = `Bridge ${this.nearestIndex + 1} is solid · stress lines stabilized`;
+		} else if (nearest) {
+			const delta = PolariscopeSystem.normalize(nearest.requiredAngle - this.angle);
+			this.status = "MISALIGNED";
+			this.feedback = `Bridge ${this.nearestIndex + 1} needs ${delta >= 0 ? "+" : ""}${Math.round(delta)}° · Q / E to rotate`;
+		} else {
+			this.status = "STANDBY";
+		}
+	}
+	get angleLabel() {
+		const rounded = Math.round(this.angle);
+		return `${rounded >= 0 ? "+" : ""}${String(rounded).padStart(3, "0")}°`;
 	}
 }
 
@@ -342,11 +392,12 @@ class BackgroundSystem {
 
 class Renderer {
 	constructor(context, background) { this.context = context; this.background = background; }
-	draw(time, player, level) {
+	draw(time, player, level, polariscope) {
 		const ctx = this.context;
 		const motionTime = this.background.motionEnabled ? time : 0;
 		ctx.clearRect(0, 0, WORLD.width, WORLD.height);
 		this.background.draw(ctx, time, level.index);
+		this.drawPolariscope(ctx, time, polariscope, level.index);
 		for (const platform of level.platforms) {
 			this.drawPlatform(ctx, platform, level.index, motionTime);
 		}
@@ -365,18 +416,52 @@ class Renderer {
 		ctx.strokeStyle = "rgba(211, 168, 92, 0.16)"; ctx.lineWidth = 1;
 		for (let x = 20; x < WORLD.width; x += 80) { ctx.beginPath(); ctx.moveTo(x, 660); ctx.lineTo(x + 24, 660); ctx.stroke(); }
 	}
+	drawPolariscope(ctx, time, polariscope, levelIndex) {
+		if (!polariscope) return;
+		ctx.save(); ctx.translate(116, 150);
+		const brass = levelIndex === 1 ? "#a6d5cb" : "#e1b968";
+		const glow = polariscope.alignedCount ? "rgba(128, 196, 181, 0.65)" : "rgba(211, 168, 92, 0.3)";
+		ctx.strokeStyle = "rgba(240, 208, 145, 0.22)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, 74, 0, Math.PI * 2); ctx.stroke();
+		ctx.shadowColor = glow; ctx.shadowBlur = 14;
+		ctx.save(); ctx.rotate(polariscope.angle * Math.PI / 180);
+		ctx.strokeStyle = brass; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(72, 0); ctx.stroke();
+		ctx.fillStyle = brass; ctx.beginPath(); ctx.arc(72, 0, 7, 0, Math.PI * 2); ctx.fill();
+		ctx.translate(72, 0); ctx.rotate(-polariscope.angle * 2.1 * Math.PI / 180 + Math.sin(time) * 0.08);
+		ctx.strokeStyle = levelIndex === 1 ? "#80c4b5" : "#f0d091"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(48, 0); ctx.stroke();
+		ctx.fillStyle = "#80c4b5"; ctx.beginPath(); ctx.arc(48, 0, 6, 0, Math.PI * 2); ctx.fill();
+		ctx.restore();
+		ctx.shadowBlur = 0; ctx.fillStyle = "#b17d3d"; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI * 2); ctx.fill();
+		ctx.strokeStyle = brass; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI * 2); ctx.stroke();
+		ctx.fillStyle = "#172a2d"; ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill();
+		ctx.fillStyle = "rgba(240, 234, 219, 0.62)"; ctx.font = "700 8px Aptos, sans-serif"; ctx.fillText("POLARISCOPE", -42, 96);
+		ctx.restore();
+	}
 	drawGlassBridge(ctx, bridge, time, levelIndex) {
 		const cool = levelIndex === 1;
 		ctx.save();
-		ctx.globalAlpha = 0.45 + Math.sin(time * 2.4 + bridge.x) * 0.12;
-		ctx.strokeStyle = cool ? "#9edbd0" : "#e8c77b";
-		ctx.fillStyle = cool ? "rgba(128, 196, 181, 0.13)" : "rgba(211, 168, 92, 0.12)";
+		const active = bridge.active;
+		ctx.globalAlpha = active ? 0.82 + Math.sin(time * 3 + bridge.x) * 0.12 : 0.27;
+		ctx.strokeStyle = active ? (cool ? "#9ce4d0" : "#f0d091") : "rgba(211, 168, 92, 0.52)";
+		ctx.fillStyle = active ? (cool ? "rgba(128, 196, 181, 0.24)" : "rgba(211, 168, 92, 0.2)") : "rgba(35, 53, 53, 0.18)";
 		ctx.lineWidth = 1.5;
-		ctx.fillRect(bridge.x, bridge.y, bridge.width, 10);
-		ctx.strokeRect(bridge.x, bridge.y, bridge.width, 10);
+		if (active) { ctx.shadowColor = cool ? "#80c4b5" : "#d3a85c"; ctx.shadowBlur = 18; }
+		ctx.fillRect(bridge.x, bridge.y, bridge.width, bridge.height);
+		ctx.strokeRect(bridge.x, bridge.y, bridge.width, bridge.height);
+		ctx.shadowBlur = 0;
 		for (let x = bridge.x + 9; x < bridge.x + bridge.width; x += 14) {
-			ctx.beginPath(); ctx.moveTo(x, bridge.y); ctx.lineTo(x - 5, bridge.y + 10); ctx.stroke();
+			ctx.beginPath(); ctx.moveTo(x, bridge.y); ctx.lineTo(x - 5, bridge.y + bridge.height); ctx.stroke();
 		}
+		ctx.strokeStyle = active ? (cool ? "rgba(174, 224, 212, 0.9)" : "rgba(255, 220, 148, 0.9)") : "rgba(226, 161, 88, 0.62)";
+		ctx.setLineDash(active ? [] : [4, 4]);
+		for (let line = 0; line < 3; line++) {
+			ctx.beginPath();
+			const start = bridge.x + 8 + line * 11;
+			if (bridge.pattern === 0) { ctx.moveTo(start, bridge.y + 2); ctx.lineTo(start + bridge.width * 0.28, bridge.y + 10); ctx.lineTo(start + bridge.width * 0.58, bridge.y + 3); ctx.lineTo(start + bridge.width - 10, bridge.y + 9); }
+			else if (bridge.pattern === 1) { ctx.moveTo(start, bridge.y + 9); ctx.lineTo(start + bridge.width * 0.34, bridge.y + 2); ctx.lineTo(start + bridge.width * 0.7, bridge.y + 10); ctx.lineTo(start + bridge.width - 8, bridge.y + 3); }
+			else { ctx.moveTo(start, bridge.y + 6); ctx.lineTo(start + bridge.width * 0.24, bridge.y + 6); ctx.moveTo(start + bridge.width * 0.44, bridge.y + 2); ctx.lineTo(start + bridge.width * 0.44, bridge.y + 10); ctx.lineTo(start + bridge.width - 8, bridge.y + 6); }
+			ctx.stroke();
+		}
+		ctx.setLineDash([]);
 		ctx.restore();
 	}
 	drawStressLines(ctx, span, time, levelIndex) {
@@ -639,6 +724,7 @@ class UISystem {
 	render() {
 		const state = this.game.state.current;
 		const { level } = this.game;
+		const polariscope = this.game.polariscope;
 		const menuViews = [STATES.menu, STATES.howTo, STATES.levelSelect, STATES.settings, STATES.credits];
 		const menuVisible = menuViews.includes(state);
 		const activeMenuView = ({
@@ -652,6 +738,12 @@ class UISystem {
 		this.elements.menu.setAttribute("aria-hidden", String(!menuVisible));
 		this.elements.tutorialScreen.hidden = state !== STATES.tutorial;
 		this.elements.tutorialScreen.setAttribute("aria-hidden", String(state !== STATES.tutorial));
+		this.elements.polariscopeHud.hidden = ![STATES.playing, STATES.paused].includes(state);
+		this.elements.polariscopeAngle.textContent = polariscope.angleLabel;
+		this.elements.polariscopeStatus.textContent = polariscope.status;
+		this.elements.polariscopeFeedback.textContent = polariscope.feedback;
+		this.elements.polariscopeHud.classList.toggle("is-aligned", polariscope.alignedCount > 0);
+		this.elements.polariscopeHud.classList.toggle("is-misaligned", polariscope.status === "MISALIGNED");
 		this.elements.menu.dataset.screen = state;
 		this.elements.menu.querySelectorAll("[data-menu-view]").forEach((view) => {
 			view.hidden = view.dataset.menuView !== activeMenuView;
@@ -707,6 +799,7 @@ class Game {
 		this.playerSystem = new PlayerSystem(this.level);
 		this.physics = new PhysicsSystem();
 		this.collisions = new CollisionSystem();
+		this.polariscope = new PolariscopeSystem();
 		this.background = new BackgroundSystem();
 		this.renderer = new Renderer(context, this.background);
 		this.viewport = new CanvasViewport(canvas, context);
@@ -740,6 +833,8 @@ class Game {
 			tutorialScreen: document.querySelector("#tutorial-screen"),
 			count: document.querySelector("#shard-count"), chapter: document.querySelector("#chapter-label"),
 			canvasLevel: document.querySelector("#canvas-level"),
+			polariscopeHud: document.querySelector("#polariscope-hud"), polariscopeAngle: document.querySelector("#polariscope-angle"),
+			polariscopeStatus: document.querySelector("#polariscope-status"), polariscopeFeedback: document.querySelector("#polariscope-feedback"),
 		});
 		this.bindShortcuts(); this.ui.render();
 		requestAnimationFrame((time) => this.frame(time));
@@ -758,6 +853,7 @@ class Game {
 		if (this.state.current !== STATES.tutorial) return;
 		this.level.load(this.pendingLevelIndex);
 		this.playerSystem.reset();
+		this.polariscope.reset();
 		this.state.set(STATES.playing);
 		this.ui.render();
 	}
@@ -766,6 +862,7 @@ class Game {
 			if (this.level.index === LEVELS.length - 1) this.level.load(0);
 			else this.level.load(this.level.index + 1);
 			this.playerSystem.reset();
+			this.polariscope.reset();
 		}
 		this.state.set(STATES.playing); this.ui.render();
 	}
@@ -779,7 +876,7 @@ class Game {
 		this.ui.render();
 	}
 	restartLevel() {
-		this.level.load(this.level.index); this.playerSystem.reset(); this.state.set(STATES.playing); this.ui.render();
+		this.level.load(this.level.index); this.playerSystem.reset(); this.polariscope.reset(); this.state.set(STATES.playing); this.ui.render();
 	}
 	bindShortcuts() {
 		window.addEventListener("keydown", (event) => {
@@ -795,7 +892,7 @@ class Game {
 			const dt = Math.min((timestamp - (this.previousTime || timestamp)) / 1000, 1 / 30);
 			this.previousTime = timestamp; this.elapsed += dt;
 			if (this.state.current === STATES.playing) this.update(dt);
-			this.renderer.draw(this.elapsed, this.playerSystem.player, this.level);
+			this.renderer.draw(this.elapsed, this.playerSystem.player, this.level, this.polariscope);
 			this.input.endFrame();
 			requestAnimationFrame((time) => this.frame(time));
 		} catch (error) { showFatalError(error); }
@@ -805,8 +902,10 @@ class Game {
 		this.level.update(dt);
 		this.collisions.carryMovingPlatform(player, this.level.platforms);
 		this.playerSystem.update(this.input, dt);
+		this.polariscope.update(this.input, dt, this.level.bridges, player);
 		const previous = this.physics.integrate(player, dt);
-		this.collisions.resolvePlatforms(player, previous, this.level.platforms);
+		const colliders = this.level.platforms.concat(this.level.bridges.filter((bridge) => bridge.active));
+		this.collisions.resolvePlatforms(player, previous, colliders);
 		this.playerSystem.updateAnimation();
 		for (const reading of this.level.readings) {
 			if (!reading.collected && this.collisions.touchesCircle(player, reading.x, reading.y, 13)) reading.collected = true;
