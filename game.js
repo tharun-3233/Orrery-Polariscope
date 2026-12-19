@@ -15,6 +15,10 @@ const LEVELS = Object.freeze([
 			{ x: 930, y: 500, width: 180, height: 18 },
 		],
 		readings: [{ x: 270, y: 516 }, { x: 500, y: 436 }, { x: 755, y: 366 }],
+		bridges: [{ x: 365, y: 528, width: 64 }, { x: 870, y: 462, width: 58 }],
+		stress: [{ x: 430, y: 475, width: 175 }, { x: 930, y: 500, width: 180 }],
+		crumbleTiles: [{ x: 610, y: 625, width: 42 }, { x: 652, y: 625, width: 42 }],
+		retrogradeArms: [{ x: 1010, y: 328, radius: 86, speed: -0.42 }],
 		exit: { x: 1135, y: 575, width: 48, height: 75 },
 	},
 	{
@@ -29,6 +33,10 @@ const LEVELS = Object.freeze([
 			{ x: 990, y: 510, width: 155, height: 18 },
 		],
 		readings: [{ x: 220, y: 496 }, { x: 440, y: 401 }, { x: 850, y: 381 }],
+		bridges: [{ x: 315, y: 518, width: 50 }, { x: 725, y: 472, width: 50 }, { x: 935, y: 462, width: 55 }],
+		stress: [{ x: 155, y: 535, width: 160 }, { x: 775, y: 420, width: 160 }],
+		crumbleTiles: [{ x: 520, y: 625, width: 44 }, { x: 564, y: 625, width: 44 }, { x: 930, y: 625, width: 44 }],
+		retrogradeArms: [{ x: 270, y: 290, radius: 72, speed: 0.52 }, { x: 1080, y: 270, radius: 92, speed: -0.36 }],
 		exit: { x: 1160, y: 575, width: 48, height: 75 },
 	},
 ]);
@@ -86,6 +94,10 @@ class LevelSystem {
 		this.name = source.name;
 		this.platforms = source.platforms.map((platform) => ({ ...platform }));
 		this.readings = source.readings.map((reading) => ({ ...reading, collected: false }));
+		this.bridges = source.bridges.map((bridge) => ({ ...bridge }));
+		this.stress = source.stress.map((span) => ({ ...span }));
+		this.crumbleTiles = source.crumbleTiles.map((tile) => ({ ...tile }));
+		this.retrogradeArms = source.retrogradeArms.map((arm) => ({ ...arm }));
 		this.exit = { ...source.exit };
 	}
 	get collectedCount() { return this.readings.filter((reading) => reading.collected).length; }
@@ -277,6 +289,10 @@ class Renderer {
 		for (const platform of level.platforms) {
 			this.drawPlatform(ctx, platform, level.index, motionTime);
 		}
+		for (const bridge of level.bridges) this.drawGlassBridge(ctx, bridge, motionTime, level.index);
+		for (const span of level.stress) this.drawStressLines(ctx, span, motionTime, level.index);
+		for (const tile of level.crumbleTiles) this.drawCrumbleTile(ctx, tile, motionTime, level.index);
+		for (const arm of level.retrogradeArms) this.drawRetrogradeArm(ctx, arm, motionTime, level.index);
 		for (const reading of level.readings) {
 			if (reading.collected) continue;
 			const bob = Math.sin(motionTime * 2.4 + reading.x) * 5;
@@ -287,6 +303,49 @@ class Renderer {
 		this.drawPlayer(ctx, player);
 		ctx.strokeStyle = "rgba(211, 168, 92, 0.16)"; ctx.lineWidth = 1;
 		for (let x = 20; x < WORLD.width; x += 80) { ctx.beginPath(); ctx.moveTo(x, 660); ctx.lineTo(x + 24, 660); ctx.stroke(); }
+	}
+	drawGlassBridge(ctx, bridge, time, levelIndex) {
+		const cool = levelIndex === 1;
+		ctx.save();
+		ctx.globalAlpha = 0.45 + Math.sin(time * 2.4 + bridge.x) * 0.12;
+		ctx.strokeStyle = cool ? "#9edbd0" : "#e8c77b";
+		ctx.fillStyle = cool ? "rgba(128, 196, 181, 0.13)" : "rgba(211, 168, 92, 0.12)";
+		ctx.lineWidth = 1.5;
+		ctx.fillRect(bridge.x, bridge.y, bridge.width, 10);
+		ctx.strokeRect(bridge.x, bridge.y, bridge.width, 10);
+		for (let x = bridge.x + 9; x < bridge.x + bridge.width; x += 14) {
+			ctx.beginPath(); ctx.moveTo(x, bridge.y); ctx.lineTo(x - 5, bridge.y + 10); ctx.stroke();
+		}
+		ctx.restore();
+	}
+	drawStressLines(ctx, span, time, levelIndex) {
+		ctx.save();
+		ctx.globalAlpha = 0.32 + (Math.sin(time * 3 + span.x) + 1) * 0.16;
+		ctx.strokeStyle = levelIndex === 1 ? "#a6ded2" : "#f0b866";
+		ctx.lineWidth = 1.2;
+		for (let x = span.x + 16; x < span.x + span.width - 8; x += 25) {
+			ctx.beginPath(); ctx.moveTo(x, span.y + 2); ctx.lineTo(x + 8, span.y + 11); ctx.lineTo(x + 3, span.y + 16); ctx.stroke();
+		}
+		ctx.restore();
+	}
+	drawCrumbleTile(ctx, tile, time, levelIndex) {
+		ctx.save();
+		const pulse = (Math.sin(time * 2 + tile.x) + 1) * 0.5;
+		ctx.fillStyle = levelIndex === 1 ? `rgba(93, 151, 144, ${0.35 + pulse * 0.15})` : `rgba(156, 116, 55, ${0.4 + pulse * 0.16})`;
+		ctx.strokeStyle = levelIndex === 1 ? "rgba(174, 224, 212, 0.7)" : "rgba(241, 192, 105, 0.72)";
+		ctx.fillRect(tile.x, tile.y, tile.width, 23); ctx.strokeRect(tile.x, tile.y, tile.width, 23);
+		ctx.strokeStyle = "rgba(248, 225, 169, 0.5)"; ctx.beginPath(); ctx.moveTo(tile.x + 7, tile.y + 4); ctx.lineTo(tile.x + tile.width - 8, tile.y + 18); ctx.moveTo(tile.x + tile.width - 10, tile.y + 4); ctx.lineTo(tile.x + 12, tile.y + 18); ctx.stroke();
+		ctx.restore();
+	}
+	drawRetrogradeArm(ctx, arm, time, levelIndex) {
+		ctx.save(); ctx.translate(arm.x, arm.y);
+		const angle = time * arm.speed;
+		ctx.rotate(angle);
+		ctx.strokeStyle = levelIndex === 1 ? "rgba(168, 217, 207, 0.62)" : "rgba(235, 190, 101, 0.64)";
+		ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(arm.radius, 0); ctx.stroke();
+		ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, arm.radius + 7, 0, Math.PI * 2); ctx.stroke();
+		ctx.fillStyle = levelIndex === 1 ? "#91d4c5" : "#f0d091"; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 14; ctx.beginPath(); ctx.arc(arm.radius, 0, 9, 0, Math.PI * 2); ctx.fill();
+		ctx.restore();
 	}
 	drawPlatform(ctx, platform, levelIndex, time) {
 		ctx.save();
