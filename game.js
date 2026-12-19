@@ -1,11 +1,11 @@
 "use strict";
 
 const WORLD = Object.freeze({ width: 1280, height: 720 });
-const STATES = Object.freeze({ menu: "menu", howTo: "howTo", levelSelect: "levelSelect", settings: "settings", credits: "credits", tutorial: "tutorial", playing: "playing", paused: "paused", complete: "complete" });
+const STATES = Object.freeze({ menu: "menu", howTo: "howTo", levelSelect: "levelSelect", settings: "settings", credits: "credits", tutorial: "tutorial", playing: "playing", paused: "paused", complete: "complete", failed: "failed" });
 
 const LEVELS = Object.freeze([
 	{
-		name: "THE MERIDIAN ROOM",
+		name: "CONTROLLED TUTORIAL ROOM",
 		start: { x: 70, y: 565 },
 		platforms: [
 			{ x: 0, y: 650, width: 1280, height: 70, ground: true },
@@ -17,12 +17,13 @@ const LEVELS = Object.freeze([
 		readings: [{ x: 270, y: 516 }, { x: 500, y: 436 }, { x: 755, y: 366 }],
 		bridges: [{ x: 365, y: 528, width: 64, requiredAngle: 0, pattern: 0 }, { x: 870, y: 462, width: 58, requiredAngle: 45, pattern: 1 }],
 		stress: [{ x: 430, y: 475, width: 175 }, { x: 930, y: 500, width: 180 }],
-		crumbleTiles: [{ x: 610, y: 625, width: 42 }, { x: 652, y: 625, width: 42 }],
-		retrogradeArms: [{ x: 1010, y: 328, radius: 86, speed: -0.42 }],
+		crumbleTiles: [{ x: 610, y: 625, width: 42, pattern: 0 }, { x: 652, y: 625, width: 42, pattern: 1 }],
+		retrogradeArms: [{ x: 1010, y: 328, radius: 86, speed: -0.42, phase: 0.4, thickness: 12, enabledAfter: 760 }],
+		checkpoints: [{ x: 78, y: 602, label: "ENTRY" }, { x: 720, y: 357, label: "MERIDIAN" }],
 		exit: { x: 1135, y: 575, width: 48, height: 75 },
 	},
 	{
-		name: "THE POLAR CHAMBER",
+		name: "HIGH-PRESSURE FINALE",
 		start: { x: 70, y: 565 },
 		platforms: [
 			{ x: 0, y: 650, width: 1280, height: 70, ground: true },
@@ -35,8 +36,9 @@ const LEVELS = Object.freeze([
 		readings: [{ x: 220, y: 496 }, { x: 440, y: 401 }, { x: 850, y: 381 }],
 		bridges: [{ x: 315, y: 518, width: 50, requiredAngle: -30, pattern: 2 }, { x: 725, y: 472, width: 50, requiredAngle: 60, pattern: 1 }, { x: 935, y: 462, width: 55, requiredAngle: 120, pattern: 0 }],
 		stress: [{ x: 155, y: 535, width: 160 }, { x: 775, y: 420, width: 160 }],
-		crumbleTiles: [{ x: 520, y: 625, width: 44 }, { x: 564, y: 625, width: 44 }, { x: 930, y: 625, width: 44 }],
-		retrogradeArms: [{ x: 270, y: 290, radius: 72, speed: 0.52 }, { x: 1080, y: 270, radius: 92, speed: -0.36 }],
+		crumbleTiles: [{ x: 520, y: 625, width: 44, pattern: 1 }, { x: 564, y: 625, width: 44, pattern: 2 }, { x: 930, y: 625, width: 44, pattern: 0 }],
+		retrogradeArms: [{ x: 270, y: 290, radius: 72, speed: 0.52, phase: 1.8, thickness: 13, enabledAfter: 0 }, { x: 1080, y: 270, radius: 92, speed: -0.36, phase: -0.8, thickness: 14, enabledAfter: 0 }],
+		checkpoints: [{ x: 70, y: 602, label: "ENTRY" }, { x: 580, y: 477, label: "PRESSURE" }, { x: 1010, y: 462, label: "NORTH" }],
 		exit: { x: 1160, y: 575, width: 48, height: 75 },
 	},
 ]);
