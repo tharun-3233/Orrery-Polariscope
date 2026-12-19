@@ -513,6 +513,7 @@ class Renderer {
 		for (const span of level.stress) this.drawStressLines(ctx, span, motionTime, level.index);
 		for (const tile of level.crumbleTiles) this.drawCrumbleTile(ctx, tile, motionTime, level.index);
 		for (const arm of level.retrogradeArms) this.drawRetrogradeArm(ctx, arm, motionTime, level.index);
+		for (const checkpoint of level.checkpoints) this.drawCheckpoint(ctx, checkpoint, motionTime, level.index);
 		for (const reading of level.readings) {
 			if (reading.collected) continue;
 			const bob = Math.sin(motionTime * 2.4 + reading.x) * 5;
@@ -584,22 +585,33 @@ class Renderer {
 	}
 	drawCrumbleTile(ctx, tile, time, levelIndex) {
 		ctx.save();
-		const pulse = (Math.sin(time * 2 + tile.x) + 1) * 0.5;
+		const pulse = tile.state === "crumbling" ? Math.sin(time * 38) * (1 + tile.progress * 3) : (Math.sin(time * 2 + tile.x) + 1) * 0.5;
+		if (tile.state === "collapsed") { for (const particle of tile.particles) { ctx.globalAlpha = particle.life; ctx.fillStyle = levelIndex === 1 ? "#a6ded2" : "#f0b866"; ctx.fillRect(particle.x, particle.y, 3, 3); } ctx.restore(); return; }
+		ctx.translate(pulse * (tile.state === "crumbling" ? 0.45 : 0), 0);
 		ctx.fillStyle = levelIndex === 1 ? `rgba(93, 151, 144, ${0.35 + pulse * 0.15})` : `rgba(156, 116, 55, ${0.4 + pulse * 0.16})`;
 		ctx.strokeStyle = levelIndex === 1 ? "rgba(174, 224, 212, 0.7)" : "rgba(241, 192, 105, 0.72)";
 		ctx.fillRect(tile.x, tile.y, tile.width, 23); ctx.strokeRect(tile.x, tile.y, tile.width, 23);
-		ctx.strokeStyle = "rgba(248, 225, 169, 0.5)"; ctx.beginPath(); ctx.moveTo(tile.x + 7, tile.y + 4); ctx.lineTo(tile.x + tile.width - 8, tile.y + 18); ctx.moveTo(tile.x + tile.width - 10, tile.y + 4); ctx.lineTo(tile.x + 12, tile.y + 18); ctx.stroke();
+		ctx.strokeStyle = tile.state === "crumbling" ? "#f3a45d" : "rgba(248, 225, 169, 0.5)"; ctx.lineWidth = tile.state === "crumbling" ? 1.6 : 1; ctx.beginPath();
+		const crack = 7 + (tile.progress || 0) * tile.width * 0.45;
+		ctx.moveTo(tile.x + crack, tile.y + 3); ctx.lineTo(tile.x + tile.width * 0.48, tile.y + 12); ctx.lineTo(tile.x + tile.width - crack * 0.3, tile.y + 5); ctx.moveTo(tile.x + tile.width * 0.28, tile.y + 4); ctx.lineTo(tile.x + tile.width * 0.64, tile.y + 19); ctx.stroke();
+		for (const particle of tile.particles) { ctx.globalAlpha = particle.life; ctx.fillStyle = levelIndex === 1 ? "#a6ded2" : "#f0b866"; ctx.fillRect(particle.x, particle.y, 3, 3); }
 		ctx.restore();
 	}
 	drawRetrogradeArm(ctx, arm, time, levelIndex) {
 		ctx.save(); ctx.translate(arm.x, arm.y);
-		const angle = time * arm.speed;
+		const angle = arm.angle;
 		ctx.rotate(angle);
-		ctx.strokeStyle = levelIndex === 1 ? "rgba(168, 217, 207, 0.62)" : "rgba(235, 190, 101, 0.64)";
+		ctx.globalAlpha = arm.active ? 1 : 0.24;
+		ctx.strokeStyle = arm.warning ? "#f08c63" : (levelIndex === 1 ? "rgba(168, 217, 207, 0.62)" : "rgba(235, 190, 101, 0.64)");
 		ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(arm.radius, 0); ctx.stroke();
 		ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, arm.radius + 7, 0, Math.PI * 2); ctx.stroke();
-		ctx.fillStyle = levelIndex === 1 ? "#91d4c5" : "#f0d091"; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 14; ctx.beginPath(); ctx.arc(arm.radius, 0, 9, 0, Math.PI * 2); ctx.fill();
+		ctx.fillStyle = arm.warning ? "#f08c63" : (levelIndex === 1 ? "#91d4c5" : "#f0d091"); ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 14; ctx.beginPath(); ctx.arc(arm.radius, 0, 9, 0, Math.PI * 2); ctx.fill();
 		ctx.restore();
+	}
+	drawCheckpoint(ctx, checkpoint, time, levelIndex) {
+		ctx.save(); ctx.translate(checkpoint.x, checkpoint.y - 28);
+		const active = checkpoint.active; ctx.globalAlpha = active ? 0.88 : 0.42; ctx.strokeStyle = active ? "#80c4b5" : (levelIndex ? "#9fbab1" : "#d3a85c"); ctx.lineWidth = 2;
+		ctx.beginPath(); ctx.moveTo(0, 27); ctx.lineTo(0, -18); ctx.stroke(); ctx.beginPath(); ctx.arc(0, -18, 8 + Math.sin(time * 2) * 1.5, 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = active ? "#80c4b5" : "rgba(211,168,92,0.32)"; ctx.fill(); ctx.restore();
 	}
 	drawPlatform(ctx, platform, levelIndex, time) {
 		ctx.save();
@@ -799,6 +811,8 @@ class UISystem {
 		elements.pause.addEventListener("click", () => this.game.togglePause());
 		elements.restart.addEventListener("click", () => this.game.restartLevel());
 		elements.secondary.addEventListener("click", () => this.game.returnToTitle());
+		elements.panelHowto.addEventListener("click", () => this.game.beginTutorial(this.game.level.index));
+		elements.panelSettings.addEventListener("click", () => { this.game.state.set(STATES.settings); this.render(); });
 		elements.menu.querySelectorAll("[data-menu-action]").forEach((button) => {
 			button.addEventListener("click", () => this.handleMenuAction(button.dataset.menuAction));
 		});
@@ -828,6 +842,13 @@ class UISystem {
 		this.game.background.motionEnabled = !reduceMotion;
 		document.body.classList.toggle("reduced-motion", reduceMotion);
 		document.body.classList.toggle("high-contrast", this.elements.highContrast.checked);
+		this.game.storage.setSetting("reduceMotion", reduceMotion);
+		this.game.storage.setSetting("highContrast", this.elements.highContrast.checked);
+	}
+	loadSettings() {
+		this.elements.reduceMotion.checked = this.game.storage.getSetting("reduceMotion", false);
+		this.elements.highContrast.checked = this.game.storage.getSetting("highContrast", false);
+		this.applySettings();
 	}
 	render() {
 		const state = this.game.state.current;
@@ -847,11 +868,18 @@ class UISystem {
 		this.elements.tutorialScreen.hidden = state !== STATES.tutorial;
 		this.elements.tutorialScreen.setAttribute("aria-hidden", String(state !== STATES.tutorial));
 		this.elements.polariscopeHud.hidden = ![STATES.playing, STATES.paused].includes(state);
+		this.elements.gameHud.hidden = ![STATES.playing, STATES.paused].includes(state);
 		this.elements.polariscopeAngle.textContent = polariscope.angleLabel;
 		this.elements.polariscopeStatus.textContent = polariscope.status;
 		this.elements.polariscopeFeedback.textContent = polariscope.feedback;
 		this.elements.polariscopeHud.classList.toggle("is-aligned", polariscope.alignedCount > 0);
 		this.elements.polariscopeHud.classList.toggle("is-misaligned", polariscope.status === "MISALIGNED");
+		this.elements.hudLevel.textContent = `0${level.index + 1}`;
+		this.elements.hudObjective.textContent = `Recover ${level.readingTotal} readings · align bridges`;
+		this.elements.hudPlayer.textContent = this.game.playerSystem.player.state.toUpperCase();
+		this.elements.hudCheckpoint.textContent = level.checkpoints[this.game.checkpoints.index]?.label || "ENTRY";
+		this.elements.hudProgress.textContent = `${level.collectedCount} / ${level.readingTotal}`;
+		this.elements.hudWarning.textContent = this.game.tileSystem.warning || (this.game.armSystem.warning ? "RETROGRADE ARM IN RANGE · TIME YOUR CROSSING" : "");
 		this.elements.menu.dataset.screen = state;
 		this.elements.menu.querySelectorAll("[data-menu-view]").forEach((view) => {
 			view.hidden = view.dataset.menuView !== activeMenuView;
@@ -862,21 +890,26 @@ class UISystem {
 			}
 		});
 		const content = {
+			[STATES.failed]: ["FIELD NOTES · FAILURE", "The mechanism caught you.", this.game.failureReason || "The observatory route is unsafe. Reset and try again.", "Retry level"],
 			[STATES.paused]: ["FIELD NOTES · PAUSED", "A moment to take bearings.", "Your expedition is paused. The stars will hold their course.", "Resume expedition"],
 			[STATES.complete]: level.index === LEVELS.length - 1
 				? ["OBSERVATORY LOG · COMPLETE", "Both lenses are aligned.", "Two studies complete. The orrery turns true once more.", "Play again"]
 				: ["OBSERVATORY LOG · COMPLETE", "The meridian is aligned.", "First reading secured. Continue to the polar chamber.", "Enter study two"],
 		}[state];
-		this.elements.panel.hidden = state !== STATES.paused && state !== STATES.complete;
+		this.elements.panel.hidden = state !== STATES.paused && state !== STATES.complete && state !== STATES.failed;
+		this.elements.panel.dataset.state = state;
 		if (content) {
 			this.elements.kicker.textContent = content[0];
 			this.elements.title.textContent = content[1];
 			this.elements.copy.textContent = content[2];
 			this.elements.primary.firstChild.textContent = `${content[3]} `;
 		}
-		this.elements.secondary.hidden = state !== STATES.paused && state !== STATES.complete;
+		this.elements.secondary.hidden = state !== STATES.paused && state !== STATES.complete && state !== STATES.failed;
+		this.elements.secondary.textContent = "Main menu";
+		this.elements.panelHowto.hidden = state !== STATES.paused;
+		this.elements.panelSettings.hidden = state !== STATES.paused;
 		this.elements.pause.disabled = state !== STATES.playing && state !== STATES.paused;
-		this.elements.restart.disabled = ![STATES.playing, STATES.paused, STATES.complete].includes(state);
+		this.elements.restart.disabled = ![STATES.playing, STATES.paused, STATES.complete, STATES.failed].includes(state);
 		this.elements.pause.setAttribute("aria-label", state === STATES.paused ? "Resume game" : "Pause game");
 		this.elements.pause.title = state === STATES.paused ? "Resume game (Esc / P)" : "Pause game (Esc / P)";
 		this.elements.status.textContent = ({
@@ -889,10 +922,16 @@ class UISystem {
 			[STATES.playing]: `${level.name.toLowerCase()} · find the north lens`,
 			[STATES.paused]: "Expedition paused",
 			[STATES.complete]: level.index === LEVELS.length - 1 ? "Two studies complete" : "Study complete · one remains",
+			[STATES.failed]: "Expedition failed · retry available",
 		})[state];
 		this.elements.count.textContent = `${level.collectedCount} / ${level.readingTotal}`;
 		this.elements.chapter.textContent = `POLARISCOPE · STUDY 0${level.index + 1}`;
 		this.elements.canvasLevel.textContent = `0${level.index + 1}`;
+		this.elements.menu.querySelectorAll("[data-level-select]").forEach((button) => {
+			const index = Number(button.dataset.levelSelect); const locked = index > this.game.storage.data.unlocked;
+			button.disabled = locked; button.classList.toggle("is-locked", locked); button.setAttribute("aria-disabled", String(locked));
+			const launch = button.querySelector(".level-launch"); if (launch) launch.firstChild.textContent = locked ? "Locked · complete previous study " : "Begin study ";
+		});
 	}
 }
 
@@ -940,7 +979,7 @@ class Game {
 			panel: document.querySelector("#state-panel"), kicker: document.querySelector("#panel-kicker"),
 			title: document.querySelector("#panel-title"), copy: document.querySelector("#panel-copy"),
 			primary: document.querySelector("#primary-action"), pause: document.querySelector("#pause-button"),
-			restart: document.querySelector("#restart-button"), secondary: document.querySelector("#panel-secondary"),
+			restart: document.querySelector("#restart-button"), secondary: document.querySelector("#panel-secondary"), panelHowto: document.querySelector("#panel-howto"), panelSettings: document.querySelector("#panel-settings"),
 			menu: document.querySelector("#main-menu"), reduceMotion: document.querySelector("#reduce-motion"),
 			highContrast: document.querySelector("#high-contrast"), status: document.querySelector("#status-line"),
 			tutorialScreen: document.querySelector("#tutorial-screen"),
@@ -955,6 +994,7 @@ class Game {
 		requestAnimationFrame((time) => this.frame(time));
 	}
 	startLevel(index) {
+		if (index > this.storage.data.unlocked) { this.ui.render(); return; }
 		this.beginTutorial(index);
 	}
 	beginTutorial(index) {
@@ -997,7 +1037,7 @@ class Game {
 		this.level.load(this.level.index); this.playerSystem.reset(); this.polariscope.reset(); this.tileSystem.reset(this.level); this.armSystem.reset(this.level); this.checkpoints.start(this.level); this.audio.startMusic(this.level.index); this.state.set(STATES.playing); this.ui.render();
 	}
 	loadSavedSettings() {
-		this.ui.applySettings();
+		this.ui.loadSettings();
 		this.elements = this.ui.elements;
 	}
 	bindShortcuts() {
