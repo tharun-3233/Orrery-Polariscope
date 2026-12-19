@@ -359,3 +359,23 @@ body.reduced-motion .demo-orbit, body.reduced-motion .demo-moon, body.reduced-mo
 	.tutorial-demonstration::after { inset: 4px; }
 	.demo-controls button { padding-inline: 3px; font-size: 5px; }
 }
+
+.panel-secondary[hidden], #panel-howto[hidden], #panel-settings[hidden] { display: none; }
+.state-panel[data-state="complete"] { background: radial-gradient(circle at 50% 48%, rgba(128, 196, 181, 0.18), rgba(10, 17, 20, 0.84) 58%); }
+.state-panel[data-state="failed"] { background: radial-gradient(circle at 50% 48%, rgba(184, 87, 68, 0.16), rgba(10, 17, 20, 0.88) 58%); }
+.game-hud { position: absolute; z-index: 2; top: 14px; left: 14px; display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; max-width: min(70%, 660px); pointer-events: none; }
+.game-hud[hidden] { display: none; }
+.hud-chip { display: grid; gap: 3px; min-width: 74px; padding: 7px 9px 6px; border: 1px solid rgba(211, 168, 92, 0.35); background: rgba(9, 18, 20, 0.77); box-shadow: inset 0 0 14px rgba(211, 168, 92, 0.04); }
+.hud-chip span { color: rgba(240, 234, 219, 0.56); font-size: 7px; font-weight: 700; letter-spacing: 1px; }
+.hud-chip strong { color: #f0d091; font-size: 10px; font-weight: 600; letter-spacing: 0.5px; }
+.hud-objective { min-width: 168px; }
+.hud-warning { width: 100%; min-height: 16px; color: #efb064; font-size: 9px; font-weight: 700; letter-spacing: 0.6px; text-shadow: 0 0 9px rgba(239, 176, 100, 0.75); animation: warning-pulse 700ms ease-in-out infinite alternate; }
+@keyframes warning-pulse { from { opacity: 0.56; } to { opacity: 1; } }
+@media (max-width: 760px) {
+	.game-hud { top: 7px; left: 7px; max-width: 72%; gap: 3px; }
+	.hud-chip { min-width: 48px; padding: 4px 5px; }
+	.hud-chip span { font-size: 5px; }
+	.hud-chip strong { font-size: 7px; }
+	.hud-objective { min-width: 105px; }
+	.hud-warning { font-size: 6px; }
+}

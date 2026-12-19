@@ -277,7 +277,7 @@ class CollisionSystem {
 		player.x += platform.x - platform.previousX;
 		player.y += platform.y - platform.previousY;
 	}
-	resolvePlatforms(player, previous, platforms) {
+	resolvePlatforms(player, previous, platforms, voidZones = []) {
 		const wasGrounded = player.grounded;
 		player.grounded = false;
 		player.standingPlatform = null;
@@ -286,6 +286,7 @@ class CollisionSystem {
 		const previousRight = previous.x + player.width;
 		const currentRight = player.x + player.width;
 		for (const platform of platforms) {
+			if (platform.ground && voidZones.some((tile) => !tile.active && player.x + player.width > tile.x && player.x < tile.x + tile.width)) continue;
 			const overlapsY = player.y + player.height > platform.y + 1 && player.y < platform.y + platform.height - 1;
 			if (!overlapsY) continue;
 			if (previousRight <= platform.x && currentRight > platform.x) player.x = platform.x - player.width;
@@ -296,6 +297,7 @@ class CollisionSystem {
 		let landing = null;
 		if (player.vy >= 0) {
 			for (const platform of platforms) {
+				if (platform.ground && voidZones.some((tile) => !tile.active && player.x + player.width > tile.x && player.x < tile.x + tile.width)) continue;
 				const overlapsX = player.x + player.width > platform.x && player.x < platform.x + platform.width;
 				const crossedTop = previousBottom <= platform.y + 1 && currentBottom >= platform.y;
 				if (overlapsX && crossedTop && (!landing || platform.y < landing.y)) landing = platform;
